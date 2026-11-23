@@ -1,0 +1,135 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Newtonsoft.Json;
+
+namespace SetupWizard.Models
+{
+    public class InstallerConfig
+    {
+        public string ProductName { get; set; } = "Enterprise Web Suite";
+        public string ProductVersion { get; set; } = "1.0.0";
+        public string DefaultRootFolder { get; set; } = "EnterpriseWebSuite";
+        public string LogsFolderName { get; set; } = "Logs";
+        public string UpgradeFolderName { get; set; } = "UpgradeFiles";
+
+        public WebAppConfig Net48App { get; set; } = new WebAppConfig
+        {
+            DisplayName = ".NET Framework 4.8 Web Application",
+            SiteName = "Net48WebSite",
+            AppPoolName = "Net48AppPool",
+            SubFolder = "Net48App",
+            PayloadName = "Net48App",
+            Port = 443,
+            UseHttps = true,
+            ConnectionStringNames = new List<string> { "DefaultConnection" }
+        };
+
+        public WebAppConfig Net8App { get; set; } = new WebAppConfig
+        {
+            DisplayName = ".NET Core 8 Web Application",
+            SiteName = "Net8WebSite",
+            AppPoolName = "Net8AppPool",
+            SubFolder = "Net8App",
+            PayloadName = "Net8App",
+            Port = 440,
+            UseHttps = true,
+            ConnectionStringNames = new List<string> { "DefaultConnection" }
+        };
+
+        public List<WindowsServiceConfig> WindowsServices { get; set; } = new List<WindowsServiceConfig>
+        {
+            new WindowsServiceConfig
+            {
+                ServiceName = "EnterpriseWorkerService1",
+                DisplayName = "Enterprise Worker Service 1",
+                Description = "Primary background processing Windows Service.",
+                SubFolder = @"Services\Service1",
+                PayloadName = "Service1",
+                ExecutableName = "Service1.exe",
+                StartAfterInstall = false,
+                ConnectionStringNames = new List<string> { "DefaultConnection" }
+            },
+            new WindowsServiceConfig
+            {
+                ServiceName = "EnterpriseWorkerService2",
+                DisplayName = "Enterprise Worker Service 2",
+                Description = "Secondary background processing Windows Service.",
+                SubFolder = @"Services\Service2",
+                PayloadName = "Service2",
+                ExecutableName = "Service2.exe",
+                StartAfterInstall = false,
+                ConnectionStringNames = new List<string> { "DefaultConnection" }
+            }
+        };
+
+        public DatabaseScriptsConfig DatabaseScripts { get; set; } = new DatabaseScriptsConfig();
+        public PrerequisiteFilesConfig Prerequisites { get; set; } = new PrerequisiteFilesConfig();
+        public string PayloadsFolderName { get; set; } = "Payloads";
+        public DefaultDatabaseConfig DefaultDatabase { get; set; } = new DefaultDatabaseConfig();
+        public string SelfSignedCertFriendlyName { get; set; } = "EnterpriseWebSuite Self-Signed SSL";
+
+        public static InstallerConfig Load(string baseDirectory)
+        {
+            string path = Path.Combine(baseDirectory, "installer.config.json");
+            if (File.Exists(path))
+            {
+                string json = File.ReadAllText(path);
+                var loaded = JsonConvert.DeserializeObject<InstallerConfig>(json);
+                if (loaded != null)
+                {
+                    return loaded;
+                }
+            }
+            return new InstallerConfig();
+        }
+    }
+
+    public class WebAppConfig
+    {
+        public string DisplayName { get; set; }
+        public string SiteName { get; set; }
+        public string AppPoolName { get; set; }
+        public string SubFolder { get; set; }
+        public string PayloadName { get; set; }
+        public int Port { get; set; }
+        public bool UseHttps { get; set; } = true;
+        public List<string> ConnectionStringNames { get; set; } = new List<string> { "DefaultConnection" };
+    }
+
+    public class WindowsServiceConfig
+    {
+        public string ServiceName { get; set; }
+        public string DisplayName { get; set; }
+        public string Description { get; set; }
+        public string SubFolder { get; set; }
+        public string PayloadName { get; set; }
+        public string ExecutableName { get; set; }
+        public bool StartAfterInstall { get; set; } = true;
+        public List<string> ConnectionStringNames { get; set; } = new List<string> { "DefaultConnection" };
+    }
+
+    public class DatabaseScriptsConfig
+    {
+        public string FolderName { get; set; } = "Database";
+        public List<string> Scripts { get; set; } = new List<string> { "init.sql" };
+        public bool CreateDatabaseIfMissing { get; set; } = true;
+    }
+
+    public class PrerequisiteFilesConfig
+    {
+        public string FolderName { get; set; } = "Prerequisites";
+        public string DotNet48Installer { get; set; } = "ndp48-x86-x64-allos-enu.exe";
+        public string UrlRewriteInstaller { get; set; } = "rewrite_amd64_en-US.msi";
+        public string DotNet8HostingBundleInstaller { get; set; } = "dotnet-hosting-8.0-win.exe";
+    }
+
+    public class DefaultDatabaseConfig
+    {
+        public string Server { get; set; } = "localhost";
+        public int Port { get; set; } = 1433;
+        public string DatabaseName { get; set; } = "AppDatabase";
+        public bool UseWindowsAuth { get; set; } = false;
+        public bool TrustServerCertificate { get; set; } = true;
+    }
+}

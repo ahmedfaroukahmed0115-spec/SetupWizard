@@ -1,0 +1,321 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Win32;
+using SetupWizard.Models;
+
+namespace SetupWizard.Services
+{
+    public class PrerequisiteManager
+    {
+        private static readonly string[] RequiredIisFeatures =
+        {
+            "IIS-WebServerRole",
+            "IIS-WebServer",
+            "IIS-CommonHttpFeatures",
+            "IIS-HttpErrors",
+            "IIS-StaticContent",
+            "IIS-DefaultDocument",
+            "IIS-HttpRedirect",
+            "IIS-ApplicationDevelopment",
+            "IIS-NetFxExtensibility45",
+            "IIS-ASPNET45",
+            "IIS-ISAPIExtensions",
+            "IIS-ISAPIFilter",
+            "IIS-WebSockets",
+            "IIS-Security",
+            "IIS-RequestFiltering",
+            "IIS-Performance",
+            "IIS-HttpCompressionStatic",
+            "IIS-HttpCompressionDynamic",
+            "IIS-ManagementConsole"
+        };
+
+        public Task<List<CheckItem>> ScanPrerequisitesAsync(InstallState state)
+        {
+            return Task.Run(() =>
+            {
+                var items = new List<CheckItem>();
+
+                bool iisOk = IsIisAndAspNet48Installed(out string iisDetail);
+                state.NeedsIis = !iisOk;
+                items.Add(new CheckItem
+                {
+                    Key = "IIS",
+                    Category = "Web Server",
+                    Name = "IIS & ASP.NET 4.8 Components",
+                    Status = iisOk ? CheckStatus.Installed : CheckStatus.MissingWillInstall,
+                    Details = iisDetail
+                });
+
+                bool net48Ok = IsDotNet48Installed(out string net48Detail);
+                state.NeedsDotNet48 = !net48Ok;
+                items.Add(new CheckItem
+                {
+                    Key = "DotNet48",
+                    Category = "Runtime",
+                    Name = ".NET Framework 4.8",
+                    Status = net48Ok ? CheckStatus.Installed : CheckStatus.MissingWillInstall,
+                    Details = net48Detail
+                });
+
+                bool rewriteOk = IsUrlRewriteInstalled(out string rewriteDetail);
+                state.NeedsUrlRewrite = !rewriteOk;
+                items.Add(new CheckItem
+                {
+                    Key = "UrlRewrite",
+                    Category = "IIS Module",
+                    Name = "IIS URL Rewrite Module 2.1",
+                    Status = rewriteOk ? CheckStatus.Installed : CheckStatus.MissingWillInstall,
+                    Details = rewriteDetail
+                });
+
+                bool hostingOk = IsDotNet8HostingBundleInstalled(out string hostingDetail);
+                state.NeedsDotNet8Hosting = !hostingOk;
+                items.Add(new CheckItem
+                {
+                    Key = "DotNet8Hosting",
+                    Category = "Runtime",
+                    Name = ".NET 8.0 Hosting Bundle (ASP.NET Core Module V2)",
+                    Status = hostingOk ? CheckStatus.Installed : CheckStatus.MissingWillInstall,
+                    Details = hostingDetail
+                });
+
+                return items;
+            });
+        }
+
+        public static bool IsDotNet48Installed(out string details)
+        {
+            try
+            {
+                using (var key = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32)
+                    .OpenSubKey(@"SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full"))
+                {
+                    if (key != null && key.GetValue("Release") is int release)
+                    {
+                        if (release >= 528040)
+                        {
+                            details = $".NET Framework 4.8+ detected (Release {release}).";
+                            return true;
+                        }
+                        details = $"Older .NET Framework detected (Release {release}). 4.8 (528040+) required.";
+                        return false;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                details = $"Registry check error: {ex.Message}";
+                return false;
+            }
+
+            details = ".NET Framework 4.8 not detected.";
+            return false;
+        }
+
+        public static bool IsIisAndAspNet48Installed(out string details)
+        {
+            try
+            {
+                using (var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\InetStp\Components"))
+                {
+                    if (key == null)
+                    {
+                        details = "IIS is not installed on this machine.";
+                        return false;
+                    }
+
+                    bool hasW3svc = Convert.ToInt32(key.GetValue("W3SVC", 0)) == 1;
+                    bool hasAspNet45 = Convert.ToInt32(key.GetValue("ASPNET45", 0)) == 1;
+                    bool hasStatic = Convert.ToInt32(key.GetValue("StaticContent", 0)) == 1;
+                    bool hasMgmt = Convert.ToInt32(key.GetValue("ManagementConsole", 0)) == 1;
+
+                    if (hasW3svc && hasAspNet45 && hasStatic)
+                    {
+                        details = hasMgmt
+                            ? "IIS and ASP.NET 4.5/4.8 components are installed."
+                            : "IIS and ASP.NET 4.5/4.8 installed (Management Console missing; will enable).";
+                        return hasMgmt;
+                    }
+
+                    details = $"IIS partially installed (W3SVC={hasW3svc}, ASPNET45={hasAspNet45}, StaticContent={hasStatic}). Missing features will be enabled via DISM.";
+                    return false;
+                }
+            }
+            catch (Exception ex)
+            {
+                details = $"IIS check error: {ex.Message}";
+                return false;
+            }
+        }
+
+        public static bool IsUrlRewriteInstalled(out string details)
+        {
+            string dllPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.System),
+                "inetsrv",
+                "rewrite.dll");
+
+            if (File.Exists(dllPath))
+            {
+                details = $"Installed ({dllPath}).";
+                return true;
+            }
+
+            using (var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\IIS Extensions\URL Rewrite"))
+            {
+                if (key != null)
+                {
+                    var version = key.GetValue("Version")?.ToString() ?? "2.x";
+                    details = $"Installed (Registry version {version}).";
+                    return true;
+                }
+            }
+
+            details = "IIS URL Rewrite Module is not installed.";
+            return false;
+        }
+
+        public static bool IsDotNet8HostingBundleInstalled(out string details)
+        {
+            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string ancmPath = Path.Combine(programFiles, "IIS", "Asp.Net Core Module", "V2", "aspnetcorev2.dll");
+            string aspNetSharedDir = Path.Combine(programFiles, "dotnet", "shared", "Microsoft.AspNetCore.App");
+
+            bool hasAncm = File.Exists(ancmPath);
+            string matchedVersion = null;
+
+            if (Directory.Exists(aspNetSharedDir))
+            {
+                matchedVersion = Directory.GetDirectories(aspNetSharedDir)
+                    .Select(Path.GetFileName)
+                    .Where(v => v != null && v.StartsWith("8.", StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(v => v)
+                    .FirstOrDefault();
+            }
+
+            if (hasAncm && matchedVersion != null)
+            {
+                details = $"Installed (ASP.NET Core {matchedVersion} + ANCM V2).";
+                return true;
+            }
+
+            details = $"Missing: ANCM V2={(hasAncm ? "Found" : "Missing")}, ASP.NET Core 8.x Runtime={(matchedVersion ?? "Missing")}.";
+            return false;
+        }
+
+        public async Task InstallMissingPrerequisitesAsync(
+            InstallState state,
+            Action<string> log,
+            CancellationToken cancellationToken)
+        {
+            string prereqDir = Path.Combine(state.BaseDirectory, state.Config.Prerequisites.FolderName);
+
+            // 1. .NET Framework 4.8 (if missing)
+            if (state.NeedsDotNet48)
+            {
+                string installer = Path.Combine(prereqDir, state.Config.Prerequisites.DotNet48Installer);
+                if (!File.Exists(installer))
+                {
+                    throw new FileNotFoundException(
+                        $".NET Framework 4.8 is missing and offline installer was not found at: {installer}");
+                }
+
+                log("Installing .NET Framework 4.8 silently...");
+                var res = await ProcessRunner.RunAsync(installer, "/q /norestart", log, cancellationToken).ConfigureAwait(false);
+                if (res.ExitCode != 0 && res.ExitCode != 3010 && res.ExitCode != 1641)
+                {
+                    throw new InvalidOperationException($".NET Framework 4.8 installer exited with code {res.ExitCode}.");
+                }
+                log($".NET Framework 4.8 installation completed (ExitCode={res.ExitCode}).");
+            }
+            else
+            {
+                log(".NET Framework 4.8 is already installed. Skipping.");
+            }
+
+            // 2. IIS & ASP.NET 4.8 Windows Features via DISM
+            if (state.NeedsIis)
+            {
+                log("Enabling IIS and required ASP.NET 4.8 Windows Features via DISM...");
+                string featureArgs = string.Join(" ", RequiredIisFeatures.Select(f => $"/FeatureName:{f}"));
+                string dismArgs = $"/Online /Enable-Feature {featureArgs} /All /NoRestart";
+
+                var res = await ProcessRunner.RunAsync("dism.exe", dismArgs, log, cancellationToken).ConfigureAwait(false);
+                if (res.ExitCode != 0 && res.ExitCode != 3010)
+                {
+                    throw new InvalidOperationException($"DISM failed enabling IIS features (ExitCode={res.ExitCode}).");
+                }
+                log($"IIS & ASP.NET 4.8 features enabled (ExitCode={res.ExitCode}).");
+            }
+            else
+            {
+                log("IIS & ASP.NET 4.8 features are already installed. Skipping.");
+            }
+
+            // 3. IIS URL Rewrite Module 2.1
+            if (state.NeedsUrlRewrite)
+            {
+                string msiPath = Path.Combine(prereqDir, state.Config.Prerequisites.UrlRewriteInstaller);
+                if (!File.Exists(msiPath))
+                {
+                    throw new FileNotFoundException(
+                        $"IIS URL Rewrite Module is missing and offline MSI was not found at: {msiPath}");
+                }
+
+                log($"Installing IIS URL Rewrite Module from {msiPath}...");
+                var res = await ProcessRunner.RunAsync(
+                    "msiexec.exe",
+                    $"/i \"{msiPath}\" /qn /norestart",
+                    log,
+                    cancellationToken).ConfigureAwait(false);
+
+                if (res.ExitCode != 0 && res.ExitCode != 3010)
+                {
+                    throw new InvalidOperationException($"URL Rewrite MSI failed with exit code {res.ExitCode}.");
+                }
+                log($"IIS URL Rewrite Module installed (ExitCode={res.ExitCode}).");
+            }
+            else
+            {
+                log("IIS URL Rewrite Module is already installed. Skipping.");
+            }
+
+            // 4. .NET 8.0 Hosting Bundle
+            if (state.NeedsDotNet8Hosting)
+            {
+                string hostingExe = Path.Combine(prereqDir, state.Config.Prerequisites.DotNet8HostingBundleInstaller);
+                if (!File.Exists(hostingExe))
+                {
+                    throw new FileNotFoundException(
+                        $".NET 8.0 Hosting Bundle is missing and offline installer was not found at: {hostingExe}");
+                }
+
+                log($"Installing .NET 8.0 Hosting Bundle from {hostingExe}...");
+                var res = await ProcessRunner.RunAsync(
+                    hostingExe,
+                    "/install /quiet /norestart",
+                    log,
+                    cancellationToken).ConfigureAwait(false);
+
+                if (res.ExitCode != 0 && res.ExitCode != 3010)
+                {
+                    throw new InvalidOperationException($".NET 8.0 Hosting Bundle installer failed with exit code {res.ExitCode}.");
+                }
+
+                log("Restarting IIS (WAS / W3SVC) so ASP.NET Core Module V2 is loaded...");
+                await ProcessRunner.RunAsync("net.exe", "stop was /y", log, cancellationToken).ConfigureAwait(false);
+                await ProcessRunner.RunAsync("net.exe", "start w3svc", log, cancellationToken).ConfigureAwait(false);
+                log(".NET 8.0 Hosting Bundle installed and IIS restarted.");
+            }
+            else
+            {
+                log(".NET 8.0 Hosting Bundle is already installed. Skipping.");
+            }
+        }
+    }
+}

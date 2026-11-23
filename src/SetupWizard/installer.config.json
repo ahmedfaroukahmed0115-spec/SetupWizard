@@ -1,0 +1,69 @@
+{
+  "ProductName": "Enterprise Web Suite",
+  "ProductVersion": "1.0.0",
+  "DefaultRootFolder": "EnterpriseWebSuite",
+  "LogsFolderName": "Logs",
+  "UpgradeFolderName": "UpgradeFiles",
+  "Net48App": {
+    "DisplayName": ".NET Framework 4.8 Web Application",
+    "SiteName": "Net48WebSite",
+    "AppPoolName": "Net48AppPool",
+    "SubFolder": "Net48App",
+    "PayloadName": "Net48App",
+    "Port": 443,
+    "UseHttps": true,
+    "ConnectionStringNames": [ "DefaultConnection" ]
+  },
+  "Net8App": {
+    "DisplayName": ".NET Core 8 Web Application",
+    "SiteName": "Net8WebSite",
+    "AppPoolName": "Net8AppPool",
+    "SubFolder": "Net8App",
+    "PayloadName": "Net8App",
+    "Port": 440,
+    "UseHttps": true,
+    "ConnectionStringNames": [ "DefaultConnection" ]
+  },
+  "WindowsServices": [
+    {
+      "ServiceName": "EnterpriseWorkerService1",
+      "DisplayName": "Enterprise Worker Service 1",
+      "Description": "Primary background processing Windows Service.",
+      "SubFolder": "Services\\Service1",
+      "PayloadName": "Service1",
+      "ExecutableName": "Service1.exe",
+      "StartAfterInstall": false,
+      "ConnectionStringNames": [ "DefaultConnection" ]
+    },
+    {
+      "ServiceName": "EnterpriseWorkerService2",
+      "DisplayName": "Enterprise Worker Service 2",
+      "Description": "Secondary background processing Windows Service.",
+      "SubFolder": "Services\\Service2",
+      "PayloadName": "Service2",
+      "ExecutableName": "Service2.exe",
+      "StartAfterInstall": false,
+      "ConnectionStringNames": [ "DefaultConnection" ]
+    }
+  ],
+  "DatabaseScripts": {
+    "FolderName": "Database",
+    "Scripts": [ "init.sql" ],
+    "CreateDatabaseIfMissing": true
+  },
+  "Prerequisites": {
+    "FolderName": "Prerequisites",
+    "DotNet48Installer": "ndp48-x86-x64-allos-enu.exe",
+    "UrlRewriteInstaller": "rewrite_amd64_en-US.msi",
+    "DotNet8HostingBundleInstaller": "dotnet-hosting-8.0-win.exe"
+  },
+  "PayloadsFolderName": "Payloads",
+  "DefaultDatabase": {
+    "Server": "localhost",
+    "Port": 1433,
+    "DatabaseName": "AppDatabase",
+    "UseWindowsAuth": false,
+    "TrustServerCertificate": true
+  },
+  "SelfSignedCertFriendlyName": "EnterpriseWebSuite Self-Signed SSL"
+}

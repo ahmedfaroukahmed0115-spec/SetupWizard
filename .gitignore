@@ -1,0 +1,23 @@
+# Visual Studio / .NET
+.vs/
+bin/
+obj/
+TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.bak
+*.log
+packages/
+*.nupkg
+*.snupkg
+
+# Large offline installers (keep README.txt)
+src/SetupWizard/Prerequisites/*.exe
+src/SetupWizard/Prerequisites/*.msi
+src/SetupWizard/Prerequisites/*.msu
+
+# OS files
+Thumbs.db
+.DS_Store
