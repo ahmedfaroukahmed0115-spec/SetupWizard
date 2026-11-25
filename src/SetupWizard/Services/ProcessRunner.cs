@@ -96,10 +96,11 @@ namespace SetupWizard.Services
             Action<string> onOutput = null,
             CancellationToken cancellationToken = default)
         {
-            string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+            string fullScript = "$ProgressPreference = 'SilentlyContinue'\r\n" + script;
+            string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(fullScript));
             return RunAsync(
                 "powershell.exe",
-                $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}",
+                $"-NoProfile -NonInteractive -OutputFormat Text -ExecutionPolicy Bypass -EncodedCommand {encoded}",
                 onOutput,
                 cancellationToken);
         }

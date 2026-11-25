@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Xml.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -196,6 +198,68 @@ namespace SetupWizard.Services
 
             doc.Save(webConfigPath);
             log?.Invoke($"Updated {updatedCount} connection string(s) in {webConfigPath}.");
+        }
+
+        /// <summary>
+        /// Creates or updates a static &lt;machineKey&gt; (AES + HMACSHA256) under &lt;system.web&gt;
+        /// in a .NET Framework web.config so ViewState/FormsAuth/anti-forgery tokens remain valid across recycles.
+        /// </summary>
+        public (string ValidationKey, string DecryptionKey) EnsureStaticMachineKey(
+            string webConfigPath,
+            Action<string> log = null)
+        {
+            if (!File.Exists(webConfigPath))
+            {
+                throw new FileNotFoundException($"Config file not found at {webConfigPath}");
+            }
+
+            CreateBackup(webConfigPath);
+
+            string validationKey = GenerateHexKey(64); // 128 hex chars (512-bit for HMACSHA256)
+            string decryptionKey = GenerateHexKey(32); // 64 hex chars (256-bit for AES)
+
+            var doc = XDocument.Load(webConfigPath, LoadOptions.PreserveWhitespace);
+            var root = doc.Root ?? throw new InvalidOperationException("Invalid XML config: missing root element.");
+
+            var systemWeb = root.Element("system.web");
+            if (systemWeb == null)
+            {
+                systemWeb = new XElement("system.web");
+                root.Add(systemWeb);
+            }
+
+            var machineKey = systemWeb.Element("machineKey");
+            if (machineKey == null)
+            {
+                machineKey = new XElement("machineKey");
+                systemWeb.Add(machineKey);
+            }
+
+            machineKey.SetAttributeValue("validationKey", validationKey);
+            machineKey.SetAttributeValue("decryptionKey", decryptionKey);
+            machineKey.SetAttributeValue("validation", "HMACSHA256");
+            machineKey.SetAttributeValue("decryption", "AES");
+
+            doc.Save(webConfigPath);
+            log?.Invoke($"Configured static <machineKey> (AES / HMACSHA256) in {webConfigPath}.");
+
+            return (validationKey, decryptionKey);
+        }
+
+        public static string GenerateHexKey(int byteLength)
+        {
+            byte[] bytes = new byte[byteLength];
+            using (var rng = RandomNumberGenerator.Create())
+            {
+                rng.GetBytes(bytes);
+            }
+
+            var sb = new StringBuilder(byteLength * 2);
+            foreach (byte b in bytes)
+            {
+                sb.Append(b.ToString("X2"));
+            }
+            return sb.ToString();
         }
 
         public void UpdateAppSettings(

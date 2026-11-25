@@ -167,6 +167,11 @@ namespace SetupWizard.UI.Pages
                 bool hasBlockingFailure = results.Any(r => r.IsBlocking);
                 state.PreFlightPassed = !hasBlockingFailure;
 
+                foreach (var item in results)
+                {
+                    state.Logger?.Info($"[Pre-flight] {item.Category} / {item.Name}: {item.StatusText} — {item.Details}");
+                }
+
                 if (hasBlockingFailure)
                 {
                     _lblSummary.Text = "One or more required checks failed. Resolve blocking issues and click 'Run Checks'.";
@@ -181,6 +186,7 @@ namespace SetupWizard.UI.Pages
             catch (Exception ex)
             {
                 state.PreFlightPassed = false;
+                state.Logger?.Error("Pre-flight check error.", ex);
                 _lblSummary.Text = $"Pre-flight check error: {ex.Message}";
                 _lblSummary.Appearance.ForeColor = Color.Firebrick;
             }

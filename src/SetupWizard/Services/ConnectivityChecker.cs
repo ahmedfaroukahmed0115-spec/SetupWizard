@@ -167,11 +167,19 @@ namespace SetupWizard.Services
                 using (var client = new TcpClient())
                 {
                     var connectTask = client.ConnectAsync(host, port);
+                    _ = connectTask.ContinueWith(
+                        t => { var _ = t.Exception; },
+                        TaskContinuationOptions.OnlyOnFaulted);
+
                     var timeoutTask = Task.Delay(timeoutMs);
                     var completed = await Task.WhenAny(connectTask, timeoutTask).ConfigureAwait(false);
-                    if (completed == connectTask && client.Connected)
+                    if (completed == connectTask)
                     {
-                        return (true, $"Successfully connected to {host}:{port}.");
+                        await connectTask.ConfigureAwait(false);
+                        if (client.Connected)
+                        {
+                            return (true, $"Successfully connected to {host}:{port}.");
+                        }
                     }
                     return (false, $"Connection to {host}:{port} timed out after {timeoutMs}ms.");
                 }

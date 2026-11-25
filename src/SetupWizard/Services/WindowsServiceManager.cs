@@ -128,6 +128,45 @@ try {{
             }
         }
 
+        public async Task StopAndRemoveServiceAsync(
+            string serviceName,
+            Action<string> log,
+            CancellationToken cancellationToken = default)
+        {
+            bool exists = ServiceController.GetServices()
+                .Any(s => string.Equals(s.ServiceName, serviceName, StringComparison.OrdinalIgnoreCase));
+
+            if (!exists)
+            {
+                log($"Windows Service '{serviceName}' is not installed. Skipping.");
+                return;
+            }
+
+            log($"Stopping and removing Windows Service '{serviceName}'...");
+            await StopServiceIfRunningAsync(serviceName, log).ConfigureAwait(false);
+            var delRes = await ProcessRunner.RunAsync("sc.exe", $"delete \"{serviceName}\"", log, cancellationToken).ConfigureAwait(false);
+            if (delRes.ExitCode != 0 && delRes.ExitCode != 1060)
+            {
+                log($"[WARN] sc.exe delete '{serviceName}' exited with code {delRes.ExitCode}.");
+            }
+            else
+            {
+                log($"Windows Service '{serviceName}' removed.");
+            }
+            await Task.Delay(1000, cancellationToken).ConfigureAwait(false);
+        }
+
+        public Task StopServiceIfExistsAsync(string serviceName, Action<string> log)
+        {
+            bool exists = ServiceController.GetServices()
+                .Any(s => string.Equals(s.ServiceName, serviceName, StringComparison.OrdinalIgnoreCase));
+            if (!exists)
+                return Task.CompletedTask;
+
+            log($"Stopping Windows Service '{serviceName}' before update...");
+            return StopServiceIfRunningAsync(serviceName, log);
+        }
+
         private static Task StopServiceIfRunningAsync(string serviceName, Action<string> log)
         {
             return Task.Run(() =>

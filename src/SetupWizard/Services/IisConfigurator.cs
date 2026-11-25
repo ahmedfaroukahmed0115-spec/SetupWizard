@@ -95,6 +95,9 @@ Write-Output ""THUMBPRINT:$($cert.Thumbprint)""
             Action<string> log,
             CancellationToken cancellationToken)
         {
+            // Point IIS folders (wwwroot, logs, temp, history) to the selected drive
+            await ConfigureIisFoldersOnDriveAsync(state, log, cancellationToken).ConfigureAwait(false);
+
             string thumbprint = state.UseAutoSelfSignedCert
                 ? await EnsureSelfSignedCertificateAsync(state.Config.SelfSignedCertFriendlyName, log, cancellationToken).ConfigureAwait(false)
                 : state.SelectedCertThumbprint;
@@ -124,6 +127,14 @@ Write-Output ""THUMBPRINT:$($cert.Thumbprint)""
                 log: log,
                 cancellationToken: cancellationToken).ConfigureAwait(false);
 
+            // Create 'ffimages' virtual directory in .NET Framework 4.8 portal pointing to Logs folder
+            await EnsureVirtualDirectoryAsync(
+                siteName: state.AtharAdminPortalSiteName,
+                virtualDirectoryName: "ffimages",
+                physicalPath: state.LogsFolderPath,
+                log: log,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
             // Configure .NET Core 8 Website (HTTPS Port 440)
             await CreateOrUpdateHttpsSiteAsync(
                 siteName: state.AtharAPISiteName,
@@ -141,6 +152,71 @@ Write-Output ""THUMBPRINT:$($cert.Thumbprint)""
             // Configure Windows Firewall inbound rules for both HTTPS ports
             await EnsureFirewallRuleAsync(state.AtharAdminPortalSiteName, state.Config.AtharAdminPortal.Port, log, cancellationToken).ConfigureAwait(false);
             await EnsureFirewallRuleAsync(state.AtharAPISiteName, state.Config.AtharAPI.Port, log, cancellationToken).ConfigureAwait(false);
+        }
+
+        public async Task ConfigureIisFoldersOnDriveAsync(
+            InstallState state,
+            Action<string> log,
+            CancellationToken cancellationToken)
+        {
+            string iisRoot = state.IisRootPath;
+            string wwwRoot = state.IisWwwRootPath;
+            string logsDir = System.IO.Path.Combine(iisRoot, "logs", "LogFiles");
+            string failedReqDir = System.IO.Path.Combine(iisRoot, "logs", "FailedReqLogFiles");
+            string tempCompressedDir = System.IO.Path.Combine(iisRoot, "temp", "IIS Temporary Compressed Files");
+            string historyDir = System.IO.Path.Combine(iisRoot, "history");
+
+            log($"Configuring IIS folders on selected drive: {iisRoot}");
+
+            string sWwwRoot = EscapePsSingleQuotes(wwwRoot);
+            string sLogs = EscapePsSingleQuotes(logsDir);
+            string sFailedReq = EscapePsSingleQuotes(failedReqDir);
+            string sTemp = EscapePsSingleQuotes(tempCompressedDir);
+            string sHistory = EscapePsSingleQuotes(historyDir);
+
+            string psScript = $@"
+$ErrorActionPreference = 'Stop'
+Import-Module WebAdministration
+
+$folders = @('{sWwwRoot}', '{sLogs}', '{sFailedReq}', '{sTemp}', '{sHistory}')
+foreach ($f in $folders) {{
+    if (-not (Test-Path $f)) {{
+        New-Item -ItemType Directory -Path $f -Force | Out-Null
+    }}
+}}
+
+# Update IIS registry PathWWWRoot so IIS defaults to the selected drive
+$inetStpKey = 'HKLM:\SOFTWARE\Microsoft\InetStp'
+if (Test-Path $inetStpKey) {{
+    Set-ItemProperty -Path $inetStpKey -Name 'PathWWWRoot' -Value '{sWwwRoot}'
+    Write-Output ""Updated IIS PathWWWRoot registry key to '{sWwwRoot}'.""
+}}
+
+# Point IIS default log, failed request log, compression temp, and config history folders to the selected drive
+Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter 'system.applicationHost/log/centralBinaryLogFile' -Name 'directory' -Value '{sLogs}'
+Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter 'system.applicationHost/log/centralW3CLogFile' -Name 'directory' -Value '{sLogs}'
+Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter 'system.applicationHost/sites/siteDefaults/logFile' -Name 'directory' -Value '{sLogs}'
+Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter 'system.applicationHost/sites/siteDefaults/traceFailedRequestsLogging' -Name 'directory' -Value '{sFailedReq}'
+Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter 'system.webServer/httpCompression' -Name 'directory' -Value '{sTemp}'
+Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter 'system.applicationHost/configHistory' -Name 'path' -Value '{sHistory}'
+
+# Update Default Web Site physical path if it exists so it uses the selected drive wwwroot
+if (Test-Path 'IIS:\Sites\Default Web Site') {{
+    Set-ItemProperty 'IIS:\Sites\Default Web Site' -Name physicalPath -Value '{sWwwRoot}'
+    Write-Output ""Updated Default Web Site physical path to '{sWwwRoot}'.""
+}}
+
+# Grant IIS_IUSRS permissions on the IIS folders on the selected drive
+icacls '{sWwwRoot}' /grant 'IIS_IUSRS:(OI)(CI)RX' /T /C /Q | Out-Null
+icacls '{sTemp}' /grant 'IIS_IUSRS:(OI)(CI)M' /T /C /Q | Out-Null
+Write-Output ""IIS folders configured successfully under '{EscapePsSingleQuotes(iisRoot)}'."";
+";
+
+            var res = await ProcessRunner.RunPowerShellAsync(psScript, log, cancellationToken).ConfigureAwait(false);
+            if (res.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"Failed to configure IIS folders on drive '{state.SelectedDrive}' (ExitCode={res.ExitCode}). {res.StandardError}");
+            }
         }
 
         private static async Task CreateOrUpdateHttpsSiteAsync(
@@ -202,7 +278,7 @@ if (Test-Path ""IIS:\Sites\{sSite}"") {{
 }}
 
 Write-Output ""Creating Website '{sSite}' on HTTPS port {port}...""
-New-Website -Name '{sSite}' -PhysicalPath '{sPath}' -ApplicationPool '{sPool}' -Port {port} -Protocol 'https' -IPAddress '*' -Force | Out-Null
+New-Website -Name '{sSite}' -PhysicalPath '{sPath}' -ApplicationPool '{sPool}' -Port {port} -IPAddress '*' -Ssl -Force | Out-Null
 
 # 3. Bind SSL Certificate to 0.0.0.0:{port}
 $sslPath = ""IIS:\SslBindings\0.0.0.0!{port}""
@@ -221,6 +297,44 @@ Write-Output ""Website '{sSite}' is running on https://localhost:{port}""
             if (res.ExitCode != 0)
             {
                 throw new InvalidOperationException($"IIS configuration failed for site '{siteName}' (ExitCode={res.ExitCode}). {res.StandardError}");
+            }
+        }
+
+        private static async Task EnsureVirtualDirectoryAsync(
+            string siteName,
+            string virtualDirectoryName,
+            string physicalPath,
+            Action<string> log,
+            CancellationToken cancellationToken)
+        {
+            log($"Configuring IIS virtual directory '/{virtualDirectoryName}' on site '{siteName}' -> {physicalPath}...");
+
+            string sSite = EscapePsSingleQuotes(siteName);
+            string sVdir = EscapePsSingleQuotes(virtualDirectoryName);
+            string sPath = EscapePsSingleQuotes(physicalPath);
+
+            string psScript = $@"
+$ErrorActionPreference = 'Stop'
+Import-Module WebAdministration
+
+if (-not (Test-Path '{sPath}')) {{
+    New-Item -ItemType Directory -Path '{sPath}' -Force | Out-Null
+}}
+
+$vdirPath = ""IIS:\Sites\{sSite}\{sVdir}""
+if (Test-Path $vdirPath) {{
+    Set-ItemProperty -Path $vdirPath -Name physicalPath -Value '{sPath}'
+    Write-Output ""Updated virtual directory '/{sVdir}' on site '{sSite}' -> '{sPath}'.""
+}} else {{
+    New-WebVirtualDirectory -Site '{sSite}' -Name '{sVdir}' -PhysicalPath '{sPath}' | Out-Null
+    Write-Output ""Created virtual directory '/{sVdir}' on site '{sSite}' -> '{sPath}'.""
+}}
+";
+
+            var res = await ProcessRunner.RunPowerShellAsync(psScript, log, cancellationToken).ConfigureAwait(false);
+            if (res.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"Failed to configure IIS virtual directory '/{virtualDirectoryName}' on site '{siteName}' (ExitCode={res.ExitCode}). {res.StandardError}");
             }
         }
 
@@ -249,6 +363,95 @@ if (-not $existing) {{
         private static string EscapePsSingleQuotes(string input)
         {
             return (input ?? string.Empty).Replace("'", "''");
+        }
+
+        public async Task StopSitesAndAppPoolsAsync(
+            InstallState state,
+            Action<string> log,
+            CancellationToken cancellationToken)
+        {
+            string sSite1 = EscapePsSingleQuotes(state.AtharAdminPortalSiteName);
+            string sSite2 = EscapePsSingleQuotes(state.AtharAPISiteName);
+            string sPool1 = EscapePsSingleQuotes(state.Config.AtharAdminPortal.AppPoolName);
+            string sPool2 = EscapePsSingleQuotes(state.Config.AtharAPI.AppPoolName);
+
+            log("Stopping existing IIS sites and application pools before updating files...");
+            string psScript = $@"
+Import-Module WebAdministration -ErrorAction SilentlyContinue
+foreach ($site in @('{sSite1}', '{sSite2}')) {{
+    if (-not [string]::IsNullOrWhiteSpace($site) -and (Test-Path ""IIS:\Sites\$site"")) {{
+        Stop-Website -Name $site -ErrorAction SilentlyContinue
+        Write-Output ""Stopped IIS Website '$site'.""
+    }}
+}}
+foreach ($pool in @('{sPool1}', '{sPool2}')) {{
+    if (-not [string]::IsNullOrWhiteSpace($pool) -and (Test-Path ""IIS:\AppPools\$pool"")) {{
+        Stop-WebAppPool -Name $pool -ErrorAction SilentlyContinue
+        Write-Output ""Stopped IIS App Pool '$pool'.""
+    }}
+}}
+Start-Sleep -Seconds 2
+";
+            await ProcessRunner.RunPowerShellAsync(psScript, log, cancellationToken).ConfigureAwait(false);
+        }
+
+        public async Task RemoveIisSitesAndAppPoolsAsync(
+            InstallState state,
+            Action<string> log,
+            CancellationToken cancellationToken)
+        {
+            string sSite1 = EscapePsSingleQuotes(state.AtharAdminPortalSiteName);
+            string sSite2 = EscapePsSingleQuotes(state.AtharAPISiteName);
+            string sPool1 = EscapePsSingleQuotes(state.Config.AtharAdminPortal.AppPoolName);
+            string sPool2 = EscapePsSingleQuotes(state.Config.AtharAPI.AppPoolName);
+            int port1 = state.Config.AtharAdminPortal.Port;
+            int port2 = state.Config.AtharAPI.Port;
+            string rule1 = EscapePsSingleQuotes($"SetupWizard HTTPS {state.AtharAdminPortalSiteName} (TCP {port1})");
+            string rule2 = EscapePsSingleQuotes($"SetupWizard HTTPS {state.AtharAPISiteName} (TCP {port2})");
+
+            log("Removing IIS websites, application pools, SSL bindings, and firewall rules...");
+            string psScript = $@"
+$ErrorActionPreference = 'Continue'
+Import-Module WebAdministration -ErrorAction SilentlyContinue
+
+foreach ($site in @('{sSite1}', '{sSite2}')) {{
+    if (-not [string]::IsNullOrWhiteSpace($site) -and (Test-Path ""IIS:\Sites\$site"")) {{
+        Stop-Website -Name $site -ErrorAction SilentlyContinue
+        Remove-Website -Name $site
+        Write-Output ""Removed IIS Website '$site'.""
+    }}
+}}
+
+foreach ($port in @({port1}, {port2})) {{
+    $sslPath = ""IIS:\SslBindings\0.0.0.0!$port""
+    if (Test-Path $sslPath) {{
+        Remove-Item -Path $sslPath -Force -ErrorAction SilentlyContinue
+        Write-Output ""Removed SSL binding on port $port.""
+    }}
+}}
+
+foreach ($pool in @('{sPool1}', '{sPool2}')) {{
+    if (-not [string]::IsNullOrWhiteSpace($pool) -and (Test-Path ""IIS:\AppPools\$pool"")) {{
+        Stop-WebAppPool -Name $pool -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 1
+        Remove-WebAppPool -Name $pool
+        Write-Output ""Removed IIS App Pool '$pool'.""
+    }}
+}}
+
+foreach ($rule in @('{rule1}', '{rule2}')) {{
+    $existing = Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue
+    if ($existing) {{
+        Remove-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue
+        Write-Output ""Removed Firewall rule '$rule'.""
+    }}
+}}
+";
+            var res = await ProcessRunner.RunPowerShellAsync(psScript, log, cancellationToken).ConfigureAwait(false);
+            if (res.ExitCode != 0)
+            {
+                log($"[WARN] IIS cleanup returned ExitCode={res.ExitCode}: {res.StandardError}");
+            }
         }
     }
 }

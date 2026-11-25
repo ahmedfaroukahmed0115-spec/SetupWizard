@@ -16,6 +16,7 @@ namespace SetupWizard.UI.Pages
         private HyperlinkLabelControl _lnkAtharAdminPortal;
         private HyperlinkLabelControl _lnkAtharAPI;
         private SimpleButton _btnOpenLog;
+        private SimpleButton _btnOpenLogFolder;
         private InstallState _state;
 
         public CompletionPageControl()
@@ -37,7 +38,7 @@ namespace SetupWizard.UI.Pages
                 Appearance = { Font = new Font("Segoe UI", 12f, FontStyle.Bold) }
             };
 
-            _txtSummary = new MemoEdit();
+            _txtSummary = new MemoEdit { MinimumSize = new Size(200, 150) };
             _txtSummary.Properties.ReadOnly = true;
             _txtSummary.Properties.Appearance.Font = new Font("Consolas", 9.5f);
 
@@ -47,12 +48,28 @@ namespace SetupWizard.UI.Pages
             _lnkAtharAPI = new HyperlinkLabelControl { Text = "Open .NET Core 8 App (https://localhost:440)" };
             _lnkAtharAPI.HyperlinkClick += (s, e) => OpenUrl($"https://localhost:{_state?.Config.AtharAPI.Port ?? 440}");
 
-            _btnOpenLog = new SimpleButton { Text = "Open Installation Log", Height = 30 };
+            _btnOpenLog = new SimpleButton { Text = "Open Setup Log File", Height = 30 };
             _btnOpenLog.Click += (s, e) =>
             {
-                if (_state != null && File.Exists(_state.LogFilePath))
+                if (_state != null && !string.IsNullOrWhiteSpace(_state.LogFilePath) && File.Exists(_state.LogFilePath))
                 {
                     Process.Start(new ProcessStartInfo(_state.LogFilePath) { UseShellExecute = true });
+                }
+                else
+                {
+                    XtraMessageBox.Show("Setup log file could not be found.", "Log Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            };
+
+            _btnOpenLogFolder = new SimpleButton { Text = "Open Setup Logs Folder", Height = 30 };
+            _btnOpenLogFolder.Click += (s, e) =>
+            {
+                string folder = _state != null && !string.IsNullOrWhiteSpace(_state.LogFilePath)
+                    ? Path.GetDirectoryName(_state.LogFilePath)
+                    : null;
+                if (!string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder))
+                {
+                    Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
                 }
             };
 
@@ -62,13 +79,12 @@ namespace SetupWizard.UI.Pages
 
             var summaryItem = root.AddItem("Installation Summary:", _txtSummary);
             summaryItem.TextLocation = DevExpress.Utils.Locations.Top;
-            summaryItem.SizeConstraintsType = SizeConstraintsType.Custom;
-            summaryItem.MinSize = new Size(200, 150);
 
             var linksGroup = root.AddGroup("Quick Launch");
             linksGroup.AddItem("", _lnkAtharAdminPortal).TextVisible = false;
             linksGroup.AddItem("", _lnkAtharAPI).TextVisible = false;
             linksGroup.AddItem("", _btnOpenLog).TextVisible = false;
+            linksGroup.AddItem("", _btnOpenLogFolder).TextVisible = false;
 
             layout.EndUpdate();
             Controls.Add(layout);
@@ -79,23 +95,37 @@ namespace SetupWizard.UI.Pages
             _state = state;
             if (state.InstallationSucceeded)
             {
-                _lblHeadline.Text = $"{state.Config.ProductName} has been installed and configured successfully!";
+                if (state.Mode == Services.InstallMode.Uninstall)
+                    _lblHeadline.Text = $"{state.Config.ProductName} has been uninstalled successfully!";
+                else if (state.Mode == Services.InstallMode.Update)
+                    _lblHeadline.Text = $"{state.Config.ProductName} has been updated and configured successfully!";
+                else
+                    _lblHeadline.Text = $"{state.Config.ProductName} has been installed and configured successfully!";
+
                 _lblHeadline.Appearance.ForeColor = Color.ForestGreen;
             }
             else
             {
-                _lblHeadline.Text = "Installation did not complete. Review the log below for details.";
+                string action = state.Mode == Services.InstallMode.Uninstall ? "Uninstall" : "Installation";
+                _lblHeadline.Text = $"{action} did not complete. Review the log below for details.";
                 _lblHeadline.Appearance.ForeColor = Color.Firebrick;
             }
 
+            bool showAppLinks = state.InstallationSucceeded && state.Mode != Services.InstallMode.Uninstall;
             _lnkAtharAdminPortal.Text = $"Open .NET Framework 4.8 App (https://localhost:{state.Config.AtharAdminPortal.Port})";
             _lnkAtharAPI.Text = $"Open .NET Core 8 App (https://localhost:{state.Config.AtharAPI.Port})";
-            _lnkAtharAdminPortal.Enabled = state.InstallationSucceeded;
-            _lnkAtharAPI.Enabled = state.InstallationSucceeded;
+            _lnkAtharAdminPortal.Enabled = showAppLinks;
+            _lnkAtharAPI.Enabled = showAppLinks;
+
+            string logInfo = $"Setup Log File: {state.LogFilePath}";
+            if (!string.IsNullOrWhiteSpace(state.SecondaryLogFilePath))
+            {
+                logInfo += Environment.NewLine + $"Log Copy:       {state.SecondaryLogFilePath}";
+            }
 
             _txtSummary.Text = string.Join(Environment.NewLine, state.SummaryNotes)
                 + Environment.NewLine + Environment.NewLine
-                + $"Log file: {state.LogFilePath}";
+                + logInfo;
         }
 
         private static void OpenUrl(string url)

@@ -173,6 +173,10 @@ GO
                 ServiceAccountUsername = @"CORP\svc_web"
             };
 
+            Assert.Equal(@"D:\inetpub", state.IisRootPath);
+            Assert.Equal(@"D:\inetpub\wwwroot", state.IisWwwRootPath);
+            Assert.Equal(@"D:\inetpub\wwwroot\AtharAdminPortal", state.AtharAdminPortalTargetPath);
+            Assert.Equal(@"D:\inetpub\wwwroot\AtharAPI", state.AtharAPITargetPath);
             Assert.Equal(@"D:\MySuite\Logs", state.LogsFolderPath);
             Assert.Equal(@"D:\MySuite\UpgradeFiles", state.UpgradeFolderPath);
             Assert.True(state.HasCustomServiceAccount);
@@ -244,6 +248,140 @@ GO
             var parsed = JObject.Parse(File.ReadAllText(jsonPath));
             Assert.Equal(@"D:\Suite\Logs", (string)parsed["Paths"]["Logs"]);
             Assert.Equal("Server=10.1.2.3,1433;Database=CoreDb;User ID=dbuser;Password=P@ss;", (string)parsed["ConnectionStrings"]["DefaultConnection"]);
+        }
+
+        [Fact]
+        public void SetupLogger_FinalizeSuccess_RenamesWithSuccessSuffixAndCopiesToSecondaryFolder()
+        {
+            string secondaryLogsDir = Path.Combine(_tempDir, "DeployedLogs");
+            Directory.CreateDirectory(secondaryLogsDir);
+
+            var logger = new SetupLogger(_tempDir);
+            logger.Info("Step 1 started");
+            string finalPath = logger.Finalize(
+                SetupOutcome.Success,
+                secondaryDirectory: secondaryLogsDir,
+                summaryLines: new[] { "All components installed." });
+
+            Assert.EndsWith("_SUCCESS.log", finalPath);
+            Assert.True(File.Exists(finalPath));
+            Assert.True(File.Exists(logger.SecondaryLogPath));
+
+            string content = File.ReadAllText(finalPath);
+            Assert.Contains("Step 1 started", content);
+            Assert.Contains("SETUP OUTCOME  : SUCCESS", content);
+            Assert.Contains("All components installed.", content);
+        }
+
+        [Fact]
+        public void SetupLogger_FinalizeFailed_RenamesWithFailedSuffixAndWritesException()
+        {
+            var logger = new SetupLogger(_tempDir);
+            logger.Warn("Low disk space warning");
+            var ex = new InvalidOperationException("SQL script failed at batch 2");
+
+            string finalPath = logger.Finalize(
+                SetupOutcome.Failed,
+                summaryLines: new[] { "Error: SQL script failed at batch 2" },
+                fatalException: ex);
+
+            Assert.EndsWith("_FAILED.log", finalPath);
+            Assert.True(File.Exists(finalPath));
+
+            string content = File.ReadAllText(finalPath);
+            Assert.Contains("Low disk space warning", content);
+            Assert.Contains("SETUP OUTCOME  : FAILED", content);
+            Assert.Contains("SQL script failed at batch 2", content);
+            Assert.Contains("InvalidOperationException", content);
+        }
+
+        [Fact]
+        public void DriveDiscoveryService_ReturnsAtLeastOneDrive()
+        {
+            var drives = DriveDiscoveryService.GetAvailableDrives();
+            Assert.NotEmpty(drives);
+            Assert.All(drives, d => Assert.False(string.IsNullOrWhiteSpace(d.RootName)));
+        }
+
+        [Fact]
+        public void InstallerConfig_LoadFromJson_DoesNotDuplicateLists()
+        {
+            string srcConfig = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "installer.config.json");
+            if (File.Exists(srcConfig))
+            {
+                File.Copy(srcConfig, Path.Combine(_tempDir, "installer.config.json"), overwrite: true);
+            }
+            else
+            {
+                File.WriteAllText(Path.Combine(_tempDir, "installer.config.json"), @"{
+  ""WindowsServices"": [
+    { ""ServiceName"": ""Svc1"", ""SubFolder"": ""Services\\Svc1"", ""PayloadName"": ""Svc1"", ""ExecutableName"": ""Svc1.exe"" },
+    { ""ServiceName"": ""Svc2"", ""SubFolder"": ""Services\\Svc2"", ""PayloadName"": ""Svc2"", ""ExecutableName"": ""Svc2.exe"" }
+  ],
+  ""DatabaseScripts"": {
+    ""FolderName"": ""Database"",
+    ""Scripts"": [ ""init.sql"" ]
+  }
+}");
+            }
+
+            var cfg = InstallerConfig.Load(_tempDir);
+            Assert.Equal(2, cfg.WindowsServices.Count);
+            Assert.Single(cfg.DatabaseScripts.Scripts);
+        }
+
+        [Fact]
+        public void EnsureStaticMachineKey_AddsAesAndHmacSha256KeysToWebConfig()
+        {
+            string webConfig = Path.Combine(_tempDir, "web.config");
+            File.WriteAllText(webConfig, @"<?xml version=""1.0"" encoding=""utf-8""?>
+<configuration>
+  <system.web>
+    <compilation targetFramework=""4.8"" />
+  </system.web>
+</configuration>");
+
+            var updater = new ConfigUpdater();
+            var (valKey, decKey) = updater.EnsureStaticMachineKey(webConfig);
+
+            Assert.Equal(128, valKey.Length);
+            Assert.Equal(64, decKey.Length);
+
+            var doc = XDocument.Load(webConfig);
+            var mk = doc.Root.Element("system.web")?.Element("machineKey");
+            Assert.NotNull(mk);
+            Assert.Equal(valKey, (string)mk.Attribute("validationKey"));
+            Assert.Equal(decKey, (string)mk.Attribute("decryptionKey"));
+            Assert.Equal("HMACSHA256", (string)mk.Attribute("validation"));
+            Assert.Equal("AES", (string)mk.Attribute("decryption"));
+        }
+
+        [Fact]
+        public void InstallState_ApplyDetectedInstallation_PreFillsExistingPathsAndDatabase()
+        {
+            var state = new InstallState();
+            var detected = new ExistingInstallationInfo
+            {
+                IsInstalled = true,
+                InstalledVersion = "1.0.0",
+                SelectedDrive = @"E:\",
+                RootFolderName = "Athar",
+                AtharAdminPortalSiteName = "AtharAdminPortalWebSite",
+                AtharAPISiteName = "AtharAPIWebSite",
+                DbServer = "localhost",
+                DbPort = 62222,
+                DbName = "AtharDB",
+                DbUseWindowsAuth = false
+            };
+
+            state.ApplyDetectedInstallation(detected);
+
+            Assert.Equal(@"E:\", state.SelectedDrive);
+            Assert.Equal("Athar", state.RootFolderName);
+            Assert.Equal("localhost", state.DbServer);
+            Assert.Equal(62222, state.DbPort);
+            Assert.Equal("AtharDB", state.DbName);
+            Assert.Equal(@"E:\inetpub\wwwroot\AtharAdminPortal", state.AtharAdminPortalTargetPath);
         }
     }
 }

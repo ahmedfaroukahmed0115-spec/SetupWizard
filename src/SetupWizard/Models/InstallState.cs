@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using SetupWizard.Services;
 
 namespace SetupWizard.Models
 {
@@ -8,6 +9,11 @@ namespace SetupWizard.Models
     {
         public string BaseDirectory { get; set; } = AppDomain.CurrentDomain.BaseDirectory;
         public InstallerConfig Config { get; set; } = new InstallerConfig();
+
+        // Installation Mode (FreshInstall / Update / Uninstall)
+        public InstallMode Mode { get; set; } = InstallMode.FreshInstall;
+        public ExistingInstallationInfo ExistingInstallation { get; set; }
+        public bool RemoveDataFoldersOnUninstall { get; set; } = false;
 
         // Pre-flight & Prerequisites
         public bool PreFlightPassed { get; set; }
@@ -23,8 +29,10 @@ namespace SetupWizard.Models
         public string AtharAPISiteName { get; set; } = "AtharAPIWebSite";
 
         public string RootInstallPath => Path.Combine(SelectedDrive, RootFolderName);
-        public string AtharAdminPortalTargetPath => Path.Combine(RootInstallPath, Config.AtharAdminPortal.SubFolder);
-        public string AtharAPITargetPath => Path.Combine(RootInstallPath, Config.AtharAPI.SubFolder);
+        public string IisRootPath => Path.Combine(SelectedDrive, Config.IisRootFolderName);
+        public string IisWwwRootPath => Path.Combine(IisRootPath, Config.IisWwwRootFolderName);
+        public string AtharAdminPortalTargetPath => Path.Combine(IisWwwRootPath, Config.AtharAdminPortal.SubFolder);
+        public string AtharAPITargetPath => Path.Combine(IisWwwRootPath, Config.AtharAPI.SubFolder);
         public string LogsFolderPath => Path.Combine(RootInstallPath, Config.LogsFolderName);
         public string UpgradeFolderPath => Path.Combine(RootInstallPath, Config.UpgradeFolderName);
 
@@ -55,7 +63,9 @@ namespace SetupWizard.Models
 
         // Execution Output
         public bool InstallationSucceeded { get; set; }
+        public SetupLogger Logger { get; set; }
         public string LogFilePath { get; set; } = string.Empty;
+        public string SecondaryLogFilePath { get; set; } = string.Empty;
         public List<string> SummaryNotes { get; set; } = new List<string>();
 
         public void ApplyDefaultsFromConfig()
@@ -68,6 +78,29 @@ namespace SetupWizard.Models
             DbName = Config.DefaultDatabase.DatabaseName;
             DbUseWindowsAuth = Config.DefaultDatabase.UseWindowsAuth;
             DbTrustServerCertificate = Config.DefaultDatabase.TrustServerCertificate;
+        }
+
+        public void ApplyDetectedInstallation(ExistingInstallationInfo info)
+        {
+            ExistingInstallation = info;
+            if (info == null || !info.IsInstalled)
+                return;
+
+            if (!string.IsNullOrWhiteSpace(info.SelectedDrive))
+                SelectedDrive = info.SelectedDrive;
+            if (!string.IsNullOrWhiteSpace(info.RootFolderName))
+                RootFolderName = info.RootFolderName;
+            if (!string.IsNullOrWhiteSpace(info.AtharAdminPortalSiteName))
+                AtharAdminPortalSiteName = info.AtharAdminPortalSiteName;
+            if (!string.IsNullOrWhiteSpace(info.AtharAPISiteName))
+                AtharAPISiteName = info.AtharAPISiteName;
+            if (!string.IsNullOrWhiteSpace(info.DbServer))
+                DbServer = info.DbServer;
+            if (info.DbPort > 0)
+                DbPort = info.DbPort;
+            if (!string.IsNullOrWhiteSpace(info.DbName))
+                DbName = info.DbName;
+            DbUseWindowsAuth = info.DbUseWindowsAuth;
         }
     }
 

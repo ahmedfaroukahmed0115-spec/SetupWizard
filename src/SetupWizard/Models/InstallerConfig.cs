@@ -10,6 +10,8 @@ namespace SetupWizard.Models
         public string ProductName { get; set; } = "Enterprise Web Suite";
         public string ProductVersion { get; set; } = "1.0.0";
         public string DefaultRootFolder { get; set; } = "EnterpriseWebSuite";
+        public string IisRootFolderName { get; set; } = "inetpub";
+        public string IisWwwRootFolderName { get; set; } = "wwwroot";
         public string LogsFolderName { get; set; } = "Logs";
         public string UpgradeFolderName { get; set; } = "UpgradeFiles";
 
@@ -75,7 +77,11 @@ namespace SetupWizard.Models
             if (File.Exists(path))
             {
                 string json = File.ReadAllText(path);
-                var loaded = JsonConvert.DeserializeObject<InstallerConfig>(json);
+                var settings = new JsonSerializerSettings
+                {
+                    ObjectCreationHandling = ObjectCreationHandling.Replace
+                };
+                var loaded = JsonConvert.DeserializeObject<InstallerConfig>(json, settings);
                 if (loaded != null)
                 {
                     return loaded;

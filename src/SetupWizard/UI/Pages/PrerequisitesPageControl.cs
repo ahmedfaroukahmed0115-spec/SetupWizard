@@ -121,6 +121,10 @@ namespace SetupWizard.UI.Pages
                 _view.BestFitColumns();
 
                 int missingCount = items.Count(i => i.Status == CheckStatus.MissingWillInstall);
+                foreach (var item in items)
+                {
+                    state.Logger?.Info($"[Prerequisite] {item.Name}: {item.StatusText} — {item.Details}");
+                }
                 if (missingCount == 0)
                 {
                     _lblStatus.Text = "All prerequisites are already installed! Click Next to select the target drive.";
@@ -134,6 +138,7 @@ namespace SetupWizard.UI.Pages
             }
             catch (Exception ex)
             {
+                state.Logger?.Error("Prerequisite scan error.", ex);
                 _lblStatus.Text = $"Scan error: {ex.Message}";
                 _lblStatus.Appearance.ForeColor = Color.Firebrick;
             }

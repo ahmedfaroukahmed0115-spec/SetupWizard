@@ -1,7 +1,9 @@
 {
   "ProductName": "Enterprise Web Suite",
   "ProductVersion": "1.0.0",
-  "DefaultRootFolder": "EnterpriseWebSuite",
+  "DefaultRootFolder": "Athar",
+  "IisRootFolderName": "inetpub",
+  "IisWwwRootFolderName": "wwwroot",
   "LogsFolderName": "Logs",
   "UpgradeFolderName": "UpgradeFiles",
   "AtharAdminPortal": {
@@ -61,7 +63,7 @@
   "DefaultDatabase": {
     "Server": "localhost",
     "Port": 1433,
-    "DatabaseName": "AppDatabase",
+    "DatabaseName": "AtharDB",
     "UseWindowsAuth": false,
     "TrustServerCertificate": true
   },

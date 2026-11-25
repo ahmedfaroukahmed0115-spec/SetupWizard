@@ -4,6 +4,7 @@ using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraWizard;
 using SetupWizard.Models;
+using SetupWizard.Services;
 using SetupWizard.UI.Pages;
 
 namespace SetupWizard.UI
@@ -11,8 +12,10 @@ namespace SetupWizard.UI
     public class MainWizardForm : XtraForm
     {
         private readonly InstallState _state;
+        private readonly SetupLogger _logger;
         private WizardControl _wizard;
 
+        private WizardPage _pageMaintenance;
         private WizardPage _pagePreFlight;
         private WizardPage _pagePrereqs;
         private WizardPage _pageDrive;
@@ -21,6 +24,7 @@ namespace SetupWizard.UI
         private WizardPage _pageProgress;
         private CompletionWizardPage _pageCompletion;
 
+        private MaintenancePageControl _maintenanceCtrl;
         private PreFlightPageControl _preFlightCtrl;
         private PrerequisitesPageControl _prereqsCtrl;
         private DriveSelectionPageControl _driveCtrl;
@@ -29,16 +33,42 @@ namespace SetupWizard.UI
         private InstallProgressPageControl _progressCtrl;
         private CompletionPageControl _completionCtrl;
 
-        public MainWizardForm()
+        public MainWizardForm(SetupLogger logger = null)
         {
+            _logger = logger ?? new SetupLogger(AppDomain.CurrentDomain.BaseDirectory);
             _state = new InstallState
             {
                 BaseDirectory = AppDomain.CurrentDomain.BaseDirectory,
-                Config = InstallerConfig.Load(AppDomain.CurrentDomain.BaseDirectory)
+                Config = InstallerConfig.Load(AppDomain.CurrentDomain.BaseDirectory),
+                Logger = _logger,
+                LogFilePath = _logger.CurrentLogPath
             };
             _state.ApplyDefaultsFromConfig();
+            _logger.Info($"Loaded configuration for {_state.Config.ProductName} v{_state.Config.ProductVersion}.");
+
+            var detected = InstallationDetector.Detect(_state.Config);
+            if (detected.IsInstalled)
+            {
+                _state.ApplyDetectedInstallation(detected);
+                _state.Mode = InstallMode.Update;
+                _logger.Info($"Existing installation detected ({detected.DetectedComponents.Count} component(s)): {string.Join("; ", detected.DetectedComponents)}");
+            }
+            else
+            {
+                _state.Mode = InstallMode.FreshInstall;
+                _logger.Info("No existing installation detected. Starting fresh install.");
+            }
 
             InitializeWizard();
+
+            FormClosed += (s, e) =>
+            {
+                if (_logger != null && !_logger.IsFinalized)
+                {
+                    _logger.Info("Setup wizard closed before installation completed.");
+                    _state.LogFilePath = _logger.Finalize(SetupOutcome.Cancelled);
+                }
+            };
         }
 
         private void InitializeWizard()
@@ -54,6 +84,19 @@ namespace SetupWizard.UI
                 WizardStyle = WizardStyle.WizardAero,
                 Text = $"{_state.Config.ProductName} Installer"
             };
+
+            // 0. Maintenance Slide (shown only if existing installation is detected)
+            if (_state.ExistingInstallation != null && _state.ExistingInstallation.IsInstalled)
+            {
+                _pageMaintenance = new WizardPage
+                {
+                    Text = "Existing Installation Detected",
+                    DescriptionText = $"Choose whether to update/repair or uninstall {_state.Config.ProductName}."
+                };
+                _maintenanceCtrl = new MaintenancePageControl();
+                _maintenanceCtrl.LoadState(_state);
+                _pageMaintenance.Controls.Add(_maintenanceCtrl);
+            }
 
             // 1. Pre-flight & Connectivity Slide
             _pagePreFlight = new WizardPage
@@ -138,6 +181,11 @@ namespace SetupWizard.UI
             _completionCtrl = new CompletionPageControl();
             _pageCompletion.Controls.Add(_completionCtrl);
 
+            if (_pageMaintenance != null)
+            {
+                _wizard.Pages.Add(_pageMaintenance);
+            }
+
             _wizard.Pages.AddRange(new BaseWizardPage[]
             {
                 _pagePreFlight,
@@ -158,8 +206,11 @@ namespace SetupWizard.UI
 
             Shown += async (s, e) =>
             {
-                _pagePreFlight.AllowNext = false;
-                await _preFlightCtrl.RunChecksAsync(_state);
+                if (_pageMaintenance == null)
+                {
+                    _pagePreFlight.AllowNext = false;
+                    await _preFlightCtrl.RunChecksAsync(_state);
+                }
             };
         }
 
@@ -167,6 +218,37 @@ namespace SetupWizard.UI
         {
             if (e.Direction != Direction.Forward)
                 return;
+
+            if (_pageMaintenance != null && e.PrevPage == _pageMaintenance)
+            {
+                _maintenanceCtrl.SaveToState(_state);
+                _logger?.Info($"User selected maintenance mode: {_state.Mode} (RemoveDataFolders={_state.RemoveDataFoldersOnUninstall})");
+
+                if (_state.Mode == InstallMode.Uninstall)
+                {
+                    var confirm = XtraMessageBox.Show(
+                        $"Are you sure you want to uninstall {_state.Config.ProductName}?\n\nThis will stop and remove the Windows Services, IIS Websites, Application Pools, and deployed application files.",
+                        "Confirm Uninstall",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning);
+
+                    if (confirm != DialogResult.Yes)
+                    {
+                        e.Cancel = true;
+                        return;
+                    }
+
+                    _pageProgress.Text = "Uninstalling Application";
+                    _pageProgress.DescriptionText = "Removing Windows Services, IIS websites, application pools, and deployed files.";
+                    e.Page = _pageProgress;
+                    return;
+                }
+                else
+                {
+                    _pageProgress.Text = "Step 6 of 6 — Updating & Configuring";
+                    _pageProgress.DescriptionText = "Updating prerequisites, redeploying applications, patching configs, and reconfiguring IIS.";
+                }
+            }
 
             if (e.PrevPage == _pagePreFlight && !_state.PreFlightPassed)
             {
@@ -202,31 +284,50 @@ namespace SetupWizard.UI
 
         private async void OnSelectedPageChanged(object sender, WizardPageChangedEventArgs e)
         {
-            if (e.Page == _pagePrereqs)
+            string pageTitle = e.Page?.Text ?? "Unknown Page";
+            _logger?.Info($"Navigated to page: {pageTitle}");
+            try
             {
-                await _prereqsCtrl.ScanAsync(_state);
+                if (e.Page == _pagePreFlight)
+                {
+                    _pagePreFlight.AllowNext = false;
+                    await _preFlightCtrl.RunChecksAsync(_state);
+                }
+                else if (e.Page == _pagePrereqs)
+                {
+                    await _prereqsCtrl.ScanAsync(_state);
+                }
+                else if (e.Page == _pageDrive)
+                {
+                    _driveCtrl.LoadState(_state);
+                }
+                else if (e.Page == _pageDatabase)
+                {
+                    _databaseCtrl.LoadState(_state);
+                }
+                else if (e.Page == _pageIis)
+                {
+                    _iisCtrl.LoadState(_state);
+                }
+                else if (e.Page == _pageProgress)
+                {
+                    _pageProgress.AllowBack = false;
+                    _pageProgress.AllowNext = false;
+                    await _progressCtrl.ExecuteInstallationAsync(_state);
+                }
+                else if (e.Page == _pageCompletion)
+                {
+                    _completionCtrl.LoadSummary(_state);
+                }
             }
-            else if (e.Page == _pageDrive)
+            catch (Exception ex)
             {
-                _driveCtrl.LoadState(_state);
-            }
-            else if (e.Page == _pageDatabase)
-            {
-                _databaseCtrl.LoadState(_state);
-            }
-            else if (e.Page == _pageIis)
-            {
-                _iisCtrl.LoadState(_state);
-            }
-            else if (e.Page == _pageProgress)
-            {
-                _pageProgress.AllowBack = false;
-                _pageProgress.AllowNext = false;
-                await _progressCtrl.ExecuteInstallationAsync(_state);
-            }
-            else if (e.Page == _pageCompletion)
-            {
-                _completionCtrl.LoadSummary(_state);
+                _logger?.Error($"Unhandled error on page '{pageTitle}'.", ex);
+                XtraMessageBox.Show(
+                    $"An error occurred on '{pageTitle}':\n\n{ex.Message}\n\nDetails were written to:\n{_state.LogFilePath}",
+                    "Setup Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
             }
         }
 
