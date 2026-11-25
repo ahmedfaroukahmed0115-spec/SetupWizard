@@ -31,8 +31,8 @@ namespace SetupWizard.UI.Pages
 
         private ListBoxControl _lstDrives;
         private TextEdit _txtRootFolder;
-        private LabelControl _lblNet48Path;
-        private LabelControl _lblNet8Path;
+        private LabelControl _lblAtharAdminPortalPath;
+        private LabelControl _lblAtharAPIPath;
         private LabelControl _lblLogsPath;
         private LabelControl _lblUpgradePath;
         private ProgressBarControl _pbDiskSpace;
@@ -64,12 +64,12 @@ namespace SetupWizard.UI.Pages
             _txtRootFolder = new TextEdit();
             _txtRootFolder.EditValueChanged += (s, e) => UpdatePreview();
 
-            _lblNet48Path = new LabelControl
+            _lblAtharAdminPortalPath = new LabelControl
             {
                 Appearance = { Font = new Font("Consolas", 9.5f), ForeColor = Color.SteelBlue }
             };
 
-            _lblNet8Path = new LabelControl
+            _lblAtharAPIPath = new LabelControl
             {
                 Appearance = { Font = new Font("Consolas", 9.5f), ForeColor = Color.SteelBlue }
             };
@@ -105,8 +105,8 @@ namespace SetupWizard.UI.Pages
             root.AddItem("Installation Root Folder:", _txtRootFolder);
 
             var previewGroup = root.AddGroup("Target Deployment Paths");
-            previewGroup.AddItem(".NET Framework 4.8 App (Port 443):", _lblNet48Path);
-            previewGroup.AddItem(".NET Core 8 App (Port 440):", _lblNet8Path);
+            previewGroup.AddItem(".NET Framework 4.8 App (Port 443):", _lblAtharAdminPortalPath);
+            previewGroup.AddItem(".NET Core 8 App (Port 440):", _lblAtharAPIPath);
             previewGroup.AddItem("Logs Folder:", _lblLogsPath);
             previewGroup.AddItem("Upgrade Files Folder:", _lblUpgradePath);
 
@@ -163,8 +163,8 @@ namespace SetupWizard.UI.Pages
             _pbDiskSpace.EditValue = Math.Max(0, Math.Min(100, usedPercent));
             _lblDiskInfo.Text = $"Free space on {selected.RootName}: {selected.FreeGb:F2} GB / {selected.TotalGb:F2} GB";
 
-            _lblNet48Path.Text = _state.Net48TargetPath;
-            _lblNet8Path.Text = _state.Net8TargetPath;
+            _lblAtharAdminPortalPath.Text = _state.AtharAdminPortalTargetPath;
+            _lblAtharAPIPath.Text = _state.AtharAPITargetPath;
             _lblLogsPath.Text = _state.LogsFolderPath;
             _lblUpgradePath.Text = _state.UpgradeFolderPath;
         }

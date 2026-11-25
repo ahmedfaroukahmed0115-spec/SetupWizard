@@ -135,10 +135,10 @@ namespace SetupWizard.Tests
         public void InstallerConfig_LoadDefaults_HasPorts443And440Https()
         {
             var cfg = InstallerConfig.Load(_tempDir);
-            Assert.Equal(443, cfg.Net48App.Port);
-            Assert.True(cfg.Net48App.UseHttps);
-            Assert.Equal(440, cfg.Net8App.Port);
-            Assert.True(cfg.Net8App.UseHttps);
+            Assert.Equal(443, cfg.AtharAdminPortal.Port);
+            Assert.True(cfg.AtharAdminPortal.UseHttps);
+            Assert.Equal(440, cfg.AtharAPI.Port);
+            Assert.True(cfg.AtharAPI.UseHttps);
             Assert.Equal(2, cfg.WindowsServices.Count);
             Assert.Equal("Logs", cfg.LogsFolderName);
             Assert.Equal("UpgradeFiles", cfg.UpgradeFolderName);
@@ -184,7 +184,7 @@ GO
         [Fact]
         public void UpdateConfigFileHybrid_ReplacesAllTokensInNet48ServiceConfig()
         {
-            string svcConfig = Path.Combine(_tempDir, "Service1.exe.config");
+            string svcConfig = Path.Combine(_tempDir, "AtharBEService.exe.config");
             File.WriteAllText(svcConfig, @"<?xml version=""1.0"" encoding=""utf-8""?>
 <configuration>
   <connectionStrings>

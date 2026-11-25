@@ -19,12 +19,12 @@ namespace SetupWizard.Models
         // Drive & Target Folders
         public string SelectedDrive { get; set; } = "C:\\";
         public string RootFolderName { get; set; } = "EnterpriseWebSuite";
-        public string Net48SiteName { get; set; } = "Net48WebSite";
-        public string Net8SiteName { get; set; } = "Net8WebSite";
+        public string AtharAdminPortalSiteName { get; set; } = "AtharAdminPortalWebSite";
+        public string AtharAPISiteName { get; set; } = "AtharAPIWebSite";
 
         public string RootInstallPath => Path.Combine(SelectedDrive, RootFolderName);
-        public string Net48TargetPath => Path.Combine(RootInstallPath, Config.Net48App.SubFolder);
-        public string Net8TargetPath => Path.Combine(RootInstallPath, Config.Net8App.SubFolder);
+        public string AtharAdminPortalTargetPath => Path.Combine(RootInstallPath, Config.AtharAdminPortal.SubFolder);
+        public string AtharAPITargetPath => Path.Combine(RootInstallPath, Config.AtharAPI.SubFolder);
         public string LogsFolderPath => Path.Combine(RootInstallPath, Config.LogsFolderName);
         public string UpgradeFolderPath => Path.Combine(RootInstallPath, Config.UpgradeFolderName);
 
@@ -61,8 +61,8 @@ namespace SetupWizard.Models
         public void ApplyDefaultsFromConfig()
         {
             RootFolderName = Config.DefaultRootFolder;
-            Net48SiteName = Config.Net48App.SiteName;
-            Net8SiteName = Config.Net8App.SiteName;
+            AtharAdminPortalSiteName = Config.AtharAdminPortal.SiteName;
+            AtharAPISiteName = Config.AtharAPI.SiteName;
             DbServer = Config.DefaultDatabase.Server;
             DbPort = Config.DefaultDatabase.Port;
             DbName = Config.DefaultDatabase.DatabaseName;

@@ -13,25 +13,25 @@ namespace SetupWizard.Models
         public string LogsFolderName { get; set; } = "Logs";
         public string UpgradeFolderName { get; set; } = "UpgradeFiles";
 
-        public WebAppConfig Net48App { get; set; } = new WebAppConfig
+        public WebAppConfig AtharAdminPortal { get; set; } = new WebAppConfig
         {
             DisplayName = ".NET Framework 4.8 Web Application",
-            SiteName = "Net48WebSite",
-            AppPoolName = "Net48AppPool",
-            SubFolder = "Net48App",
-            PayloadName = "Net48App",
+            SiteName = "AtharAdminPortalWebSite",
+            AppPoolName = "AtharAdminPortalPool",
+            SubFolder = "AtharAdminPortal",
+            PayloadName = "AtharAdminPortal",
             Port = 443,
             UseHttps = true,
             ConnectionStringNames = new List<string> { "DefaultConnection" }
         };
 
-        public WebAppConfig Net8App { get; set; } = new WebAppConfig
+        public WebAppConfig AtharAPI { get; set; } = new WebAppConfig
         {
             DisplayName = ".NET Core 8 Web Application",
-            SiteName = "Net8WebSite",
-            AppPoolName = "Net8AppPool",
-            SubFolder = "Net8App",
-            PayloadName = "Net8App",
+            SiteName = "AtharAPIWebSite",
+            AppPoolName = "AtharAPIPool",
+            SubFolder = "AtharAPI",
+            PayloadName = "AtharAPI",
             Port = 440,
             UseHttps = true,
             ConnectionStringNames = new List<string> { "DefaultConnection" }
@@ -41,23 +41,23 @@ namespace SetupWizard.Models
         {
             new WindowsServiceConfig
             {
-                ServiceName = "EnterpriseWorkerService1",
-                DisplayName = "Enterprise Worker Service 1",
-                Description = "Primary background processing Windows Service.",
-                SubFolder = @"Services\Service1",
-                PayloadName = "Service1",
-                ExecutableName = "Service1.exe",
+                ServiceName = "AtharBEService",
+                DisplayName = "Athar BE Service",
+                Description = "Athar BE Windows Service.",
+                SubFolder = @"Services\AtharBEService",
+                PayloadName = "AtharBEService",
+                ExecutableName = "AtharBEService.exe",
                 StartAfterInstall = false,
                 ConnectionStringNames = new List<string> { "DefaultConnection" }
             },
             new WindowsServiceConfig
             {
-                ServiceName = "EnterpriseWorkerService2",
-                DisplayName = "Enterprise Worker Service 2",
-                Description = "Secondary background processing Windows Service.",
-                SubFolder = @"Services\Service2",
-                PayloadName = "Service2",
-                ExecutableName = "Service2.exe",
+                ServiceName = "AtharCleanupService",
+                DisplayName = "Athar Cleanup Service",
+                Description = "Athar Cleanup Windows Service.",
+                SubFolder = @"Services\AtharCleanupService",
+                PayloadName = "AtharCleanupService",
+                ExecutableName = "AtharCleanupService.exe",
                 StartAfterInstall = false,
                 ConnectionStringNames = new List<string> { "DefaultConnection" }
             }

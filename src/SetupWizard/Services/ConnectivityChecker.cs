@@ -84,24 +84,24 @@ namespace SetupWizard.Services
             }
 
             // 5. IIS Ports Availability (443 and 440)
-            results.Add(CheckPortStatus(state.Config.Net48App.Port, state.Config.Net48App.DisplayName));
-            results.Add(CheckPortStatus(state.Config.Net8App.Port, state.Config.Net8App.DisplayName));
+            results.Add(CheckPortStatus(state.Config.AtharAdminPortal.Port, state.Config.AtharAdminPortal.DisplayName));
+            results.Add(CheckPortStatus(state.Config.AtharAPI.Port, state.Config.AtharAPI.DisplayName));
 
             // 6. Offline Payloads Folder Check
             string payloadsDir = Path.Combine(state.BaseDirectory, state.Config.PayloadsFolderName);
-            bool net48PayloadExists = HasPayload(payloadsDir, state.Config.Net48App.PayloadName);
-            bool net8PayloadExists = HasPayload(payloadsDir, state.Config.Net8App.PayloadName);
+            bool AtharAdminPortalPayloadExists = HasPayload(payloadsDir, state.Config.AtharAdminPortal.PayloadName);
+            bool AtharAPIPayloadExists = HasPayload(payloadsDir, state.Config.AtharAPI.PayloadName);
 
             results.Add(new CheckItem
             {
                 Key = "Payloads",
                 Category = "Offline Bundle",
                 Name = "Application Payloads (.NET 4.8 & .NET 8)",
-                Status = (net48PayloadExists && net8PayloadExists) ? CheckStatus.Passed : CheckStatus.Failed,
-                Details = (net48PayloadExists && net8PayloadExists)
+                Status = (AtharAdminPortalPayloadExists && AtharAPIPayloadExists) ? CheckStatus.Passed : CheckStatus.Failed,
+                Details = (AtharAdminPortalPayloadExists && AtharAPIPayloadExists)
                     ? $"Found both payloads in {payloadsDir}"
-                    : $"Missing payload(s) in {payloadsDir}. Found .NET 4.8: {net48PayloadExists}, .NET 8: {net8PayloadExists}.",
-                IsBlocking = !(net48PayloadExists && net8PayloadExists)
+                    : $"Missing payload(s) in {payloadsDir}. Found .NET 4.8: {AtharAdminPortalPayloadExists}, .NET 8: {AtharAPIPayloadExists}.",
+                IsBlocking = !(AtharAdminPortalPayloadExists && AtharAPIPayloadExists)
             });
 
             // 7. Windows Services & Database Scripts Payloads Check

@@ -118,20 +118,20 @@ namespace SetupWizard.UI.Pages
 
                 await _deploymentService.DeployPayloadAsync(
                     payloadsDir,
-                    state.Config.Net48App.PayloadName,
-                    state.Net48TargetPath,
+                    state.Config.AtharAdminPortal.PayloadName,
+                    state.AtharAdminPortalTargetPath,
                     AppendLog,
                     _cts.Token);
 
                 await _deploymentService.DeployPayloadAsync(
                     payloadsDir,
-                    state.Config.Net8App.PayloadName,
-                    state.Net8TargetPath,
+                    state.Config.AtharAPI.PayloadName,
+                    state.AtharAPITargetPath,
                     AppendLog,
                     _cts.Token);
 
-                await _deploymentService.GrantIisPermissionsAsync(state.Net48TargetPath, AppendLog, _cts.Token, serviceUser);
-                await _deploymentService.GrantIisPermissionsAsync(state.Net8TargetPath, AppendLog, _cts.Token, serviceUser);
+                await _deploymentService.GrantIisPermissionsAsync(state.AtharAdminPortalTargetPath, AppendLog, _cts.Token, serviceUser);
+                await _deploymentService.GrantIisPermissionsAsync(state.AtharAPITargetPath, AppendLog, _cts.Token, serviceUser);
 
                 foreach (var svc in state.Config.WindowsServices)
                 {
@@ -162,18 +162,18 @@ namespace SetupWizard.UI.Pages
                 var tokens = ConfigUpdater.BuildTokenMap(state);
 
                 _configUpdater.UpdateConfigFileHybrid(
-                    Path.Combine(state.Net48TargetPath, "web.config"),
+                    Path.Combine(state.AtharAdminPortalTargetPath, "web.config"),
                     isJson: false,
                     connStr,
-                    state.Config.Net48App.ConnectionStringNames,
+                    state.Config.AtharAdminPortal.ConnectionStringNames,
                     tokens,
                     AppendLog);
 
                 _configUpdater.UpdateConfigFileHybrid(
-                    Path.Combine(state.Net8TargetPath, "appsettings.json"),
+                    Path.Combine(state.AtharAPITargetPath, "appsettings.json"),
                     isJson: true,
                     connStr,
-                    state.Config.Net8App.ConnectionStringNames,
+                    state.Config.AtharAPI.ConnectionStringNames,
                     tokens,
                     AppendLog);
 
@@ -238,8 +238,8 @@ namespace SetupWizard.UI.Pages
                 // Step 7: Finalize
                 SetStep("Step 7/7: Finalizing installation...", 100);
                 state.InstallationSucceeded = true;
-                state.SummaryNotes.Add($".NET Framework 4.8 App: {state.Net48TargetPath} (https://localhost:{state.Config.Net48App.Port})");
-                state.SummaryNotes.Add($".NET Core 8 App:        {state.Net8TargetPath} (https://localhost:{state.Config.Net8App.Port})");
+                state.SummaryNotes.Add($".NET Framework 4.8 App: {state.AtharAdminPortalTargetPath} (https://localhost:{state.Config.AtharAdminPortal.Port})");
+                state.SummaryNotes.Add($".NET Core 8 App:        {state.AtharAPITargetPath} (https://localhost:{state.Config.AtharAPI.Port})");
                 state.SummaryNotes.Add($"Logs Folder:            {state.LogsFolderPath}");
                 state.SummaryNotes.Add($"Upgrade Files Folder:   {state.UpgradeFolderPath}");
                 state.SummaryNotes.Add($"Windows Services:       {string.Join(", ", state.Config.WindowsServices.ConvertAll(s => s.ServiceName))}");

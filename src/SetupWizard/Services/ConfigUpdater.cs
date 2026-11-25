@@ -27,8 +27,8 @@ namespace SetupWizard.Services
                 ["TO_BE_REPLACED_AUTH"] = authSegment,
                 ["TO_BE_REPLACED_LOGS_PATH"] = state.LogsFolderPath ?? string.Empty,
                 ["TO_BE_REPLACED_UPGRADE_PATH"] = state.UpgradeFolderPath ?? string.Empty,
-                ["TO_BE_REPLACED_NET48_PORT"] = state.Config.Net48App.Port.ToString(),
-                ["TO_BE_REPLACED_NET8_PORT"] = state.Config.Net8App.Port.ToString()
+                ["TO_BE_REPLACED_AtharAdminPortal_PORT"] = state.Config.AtharAdminPortal.Port.ToString(),
+                ["TO_BE_REPLACED_AtharAPI_PORT"] = state.Config.AtharAPI.Port.ToString()
             };
         }
 

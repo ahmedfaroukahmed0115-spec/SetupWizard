@@ -13,8 +13,8 @@ namespace SetupWizard.UI.Pages
     {
         private LabelControl _lblHeadline;
         private MemoEdit _txtSummary;
-        private HyperlinkLabelControl _lnkNet48;
-        private HyperlinkLabelControl _lnkNet8;
+        private HyperlinkLabelControl _lnkAtharAdminPortal;
+        private HyperlinkLabelControl _lnkAtharAPI;
         private SimpleButton _btnOpenLog;
         private InstallState _state;
 
@@ -41,11 +41,11 @@ namespace SetupWizard.UI.Pages
             _txtSummary.Properties.ReadOnly = true;
             _txtSummary.Properties.Appearance.Font = new Font("Consolas", 9.5f);
 
-            _lnkNet48 = new HyperlinkLabelControl { Text = "Open .NET Framework 4.8 App (https://localhost:443)" };
-            _lnkNet48.HyperlinkClick += (s, e) => OpenUrl($"https://localhost:{_state?.Config.Net48App.Port ?? 443}");
+            _lnkAtharAdminPortal = new HyperlinkLabelControl { Text = "Open .NET Framework 4.8 App (https://localhost:443)" };
+            _lnkAtharAdminPortal.HyperlinkClick += (s, e) => OpenUrl($"https://localhost:{_state?.Config.AtharAdminPortal.Port ?? 443}");
 
-            _lnkNet8 = new HyperlinkLabelControl { Text = "Open .NET Core 8 App (https://localhost:440)" };
-            _lnkNet8.HyperlinkClick += (s, e) => OpenUrl($"https://localhost:{_state?.Config.Net8App.Port ?? 440}");
+            _lnkAtharAPI = new HyperlinkLabelControl { Text = "Open .NET Core 8 App (https://localhost:440)" };
+            _lnkAtharAPI.HyperlinkClick += (s, e) => OpenUrl($"https://localhost:{_state?.Config.AtharAPI.Port ?? 440}");
 
             _btnOpenLog = new SimpleButton { Text = "Open Installation Log", Height = 30 };
             _btnOpenLog.Click += (s, e) =>
@@ -66,8 +66,8 @@ namespace SetupWizard.UI.Pages
             summaryItem.MinSize = new Size(200, 150);
 
             var linksGroup = root.AddGroup("Quick Launch");
-            linksGroup.AddItem("", _lnkNet48).TextVisible = false;
-            linksGroup.AddItem("", _lnkNet8).TextVisible = false;
+            linksGroup.AddItem("", _lnkAtharAdminPortal).TextVisible = false;
+            linksGroup.AddItem("", _lnkAtharAPI).TextVisible = false;
             linksGroup.AddItem("", _btnOpenLog).TextVisible = false;
 
             layout.EndUpdate();
@@ -88,10 +88,10 @@ namespace SetupWizard.UI.Pages
                 _lblHeadline.Appearance.ForeColor = Color.Firebrick;
             }
 
-            _lnkNet48.Text = $"Open .NET Framework 4.8 App (https://localhost:{state.Config.Net48App.Port})";
-            _lnkNet8.Text = $"Open .NET Core 8 App (https://localhost:{state.Config.Net8App.Port})";
-            _lnkNet48.Enabled = state.InstallationSucceeded;
-            _lnkNet8.Enabled = state.InstallationSucceeded;
+            _lnkAtharAdminPortal.Text = $"Open .NET Framework 4.8 App (https://localhost:{state.Config.AtharAdminPortal.Port})";
+            _lnkAtharAPI.Text = $"Open .NET Core 8 App (https://localhost:{state.Config.AtharAPI.Port})";
+            _lnkAtharAdminPortal.Enabled = state.InstallationSucceeded;
+            _lnkAtharAPI.Enabled = state.InstallationSucceeded;
 
             _txtSummary.Text = string.Join(Environment.NewLine, state.SummaryNotes)
                 + Environment.NewLine + Environment.NewLine

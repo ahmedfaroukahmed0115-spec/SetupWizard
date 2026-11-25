@@ -4,44 +4,44 @@
   "DefaultRootFolder": "EnterpriseWebSuite",
   "LogsFolderName": "Logs",
   "UpgradeFolderName": "UpgradeFiles",
-  "Net48App": {
+  "AtharAdminPortal": {
     "DisplayName": ".NET Framework 4.8 Web Application",
-    "SiteName": "Net48WebSite",
-    "AppPoolName": "Net48AppPool",
-    "SubFolder": "Net48App",
-    "PayloadName": "Net48App",
+    "SiteName": "AtharAdminPortalWebSite",
+    "AppPoolName": "AtharAdminPortalPool",
+    "SubFolder": "AtharAdminPortal",
+    "PayloadName": "AtharAdminPortal",
     "Port": 443,
     "UseHttps": true,
     "ConnectionStringNames": [ "DefaultConnection" ]
   },
-  "Net8App": {
+  "AtharAPI": {
     "DisplayName": ".NET Core 8 Web Application",
-    "SiteName": "Net8WebSite",
-    "AppPoolName": "Net8AppPool",
-    "SubFolder": "Net8App",
-    "PayloadName": "Net8App",
+    "SiteName": "AtharAPIWebSite",
+    "AppPoolName": "AtharAPIPool",
+    "SubFolder": "AtharAPI",
+    "PayloadName": "AtharAPI",
     "Port": 440,
     "UseHttps": true,
     "ConnectionStringNames": [ "DefaultConnection" ]
   },
   "WindowsServices": [
     {
-      "ServiceName": "EnterpriseWorkerService1",
-      "DisplayName": "Enterprise Worker Service 1",
-      "Description": "Primary background processing Windows Service.",
-      "SubFolder": "Services\\Service1",
-      "PayloadName": "Service1",
-      "ExecutableName": "Service1.exe",
+      "ServiceName": "AtharBEService",
+      "DisplayName": "Athar BE Service",
+      "Description": "Athar BE Windows Service.",
+      "SubFolder": "Services\\AtharBEService",
+      "PayloadName": "AtharBEService",
+      "ExecutableName": "AtharBEService.exe",
       "StartAfterInstall": false,
       "ConnectionStringNames": [ "DefaultConnection" ]
     },
     {
-      "ServiceName": "EnterpriseWorkerService2",
-      "DisplayName": "Enterprise Worker Service 2",
-      "Description": "Secondary background processing Windows Service.",
-      "SubFolder": "Services\\Service2",
-      "PayloadName": "Service2",
-      "ExecutableName": "Service2.exe",
+      "ServiceName": "AtharCleanupService",
+      "DisplayName": "Athar Cleanup Service",
+      "Description": "Athar Cleanup Windows Service.",
+      "SubFolder": "Services\\AtharCleanupService",
+      "PayloadName": "AtharCleanupService",
+      "ExecutableName": "AtharCleanupService.exe",
       "StartAfterInstall": false,
       "ConnectionStringNames": [ "DefaultConnection" ]
     }

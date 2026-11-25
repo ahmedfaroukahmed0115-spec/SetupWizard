@@ -13,10 +13,10 @@ namespace SetupWizard.UI.Pages
     public class IisBindingPageControl : XtraUserControl
     {
         private readonly IisConfigurator _iisConfigurator = new IisConfigurator();
-        private TextEdit _txtNet48SiteName;
-        private TextEdit _txtNet8SiteName;
-        private LabelControl _lblNet48Binding;
-        private LabelControl _lblNet8Binding;
+        private TextEdit _txtAtharAdminPortalSiteName;
+        private TextEdit _txtAtharAPISiteName;
+        private LabelControl _lblAtharAdminPortalBinding;
+        private LabelControl _lblAtharAPIBinding;
         private RadioGroup _rgCertMode;
         private ComboBoxEdit _cmbCertificates;
         private SimpleButton _btnRefreshCerts;
@@ -35,15 +35,15 @@ namespace SetupWizard.UI.Pages
             var layout = new LayoutControl { Dock = DockStyle.Fill };
             layout.BeginUpdate();
 
-            _txtNet48SiteName = new TextEdit();
-            _txtNet8SiteName = new TextEdit();
+            _txtAtharAdminPortalSiteName = new TextEdit();
+            _txtAtharAPISiteName = new TextEdit();
 
-            _lblNet48Binding = new LabelControl
+            _lblAtharAdminPortalBinding = new LabelControl
             {
                 Appearance = { Font = new Font("Consolas", 9.5f, FontStyle.Bold), ForeColor = Color.SteelBlue }
             };
 
-            _lblNet8Binding = new LabelControl
+            _lblAtharAPIBinding = new LabelControl
             {
                 Appearance = { Font = new Font("Consolas", 9.5f, FontStyle.Bold), ForeColor = Color.SteelBlue }
             };
@@ -63,10 +63,10 @@ namespace SetupWizard.UI.Pages
             root.GroupBordersVisible = false;
 
             var siteGroup = root.AddGroup("IIS Website & HTTPS Port Bindings");
-            siteGroup.AddItem(".NET Framework 4.8 Site Name:", _txtNet48SiteName);
-            siteGroup.AddItem(".NET Framework 4.8 Binding:", _lblNet48Binding);
-            siteGroup.AddItem(".NET Core 8 Site Name:", _txtNet8SiteName);
-            siteGroup.AddItem(".NET Core 8 Binding:", _lblNet8Binding);
+            siteGroup.AddItem(".NET Framework 4.8 Site Name:", _txtAtharAdminPortalSiteName);
+            siteGroup.AddItem(".NET Framework 4.8 Binding:", _lblAtharAdminPortalBinding);
+            siteGroup.AddItem(".NET Core 8 Site Name:", _txtAtharAPISiteName);
+            siteGroup.AddItem(".NET Core 8 Binding:", _lblAtharAPIBinding);
 
             var certGroup = root.AddGroup("SSL Certificate for HTTPS (Ports 443 & 440)");
             certGroup.AddItem("", _rgCertMode).TextVisible = false;
@@ -80,11 +80,11 @@ namespace SetupWizard.UI.Pages
         public void LoadState(InstallState state)
         {
             _state = state;
-            _txtNet48SiteName.Text = state.Net48SiteName;
-            _txtNet8SiteName.Text = state.Net8SiteName;
+            _txtAtharAdminPortalSiteName.Text = state.AtharAdminPortalSiteName;
+            _txtAtharAPISiteName.Text = state.AtharAPISiteName;
 
-            _lblNet48Binding.Text = $"HTTPS  *: {state.Config.Net48App.Port}   (App Pool: {state.Config.Net48App.AppPoolName} — .NET CLR v4.0)";
-            _lblNet8Binding.Text = $"HTTPS  *: {state.Config.Net8App.Port}   (App Pool: {state.Config.Net8App.AppPoolName} — No Managed Code)";
+            _lblAtharAdminPortalBinding.Text = $"HTTPS  *: {state.Config.AtharAdminPortal.Port}   (App Pool: {state.Config.AtharAdminPortal.AppPoolName} — .NET CLR v4.0)";
+            _lblAtharAPIBinding.Text = $"HTTPS  *: {state.Config.AtharAPI.Port}   (App Pool: {state.Config.AtharAPI.AppPoolName} — No Managed Code)";
 
             _rgCertMode.EditValue = state.UseAutoSelfSignedCert;
             LoadCertificates();
@@ -121,8 +121,8 @@ namespace SetupWizard.UI.Pages
                 return false;
             }
 
-            string s48 = (_txtNet48SiteName.Text ?? string.Empty).Trim();
-            string s8 = (_txtNet8SiteName.Text ?? string.Empty).Trim();
+            string s48 = (_txtAtharAdminPortalSiteName.Text ?? string.Empty).Trim();
+            string s8 = (_txtAtharAPISiteName.Text ?? string.Empty).Trim();
 
             if (string.IsNullOrWhiteSpace(s48) || string.IsNullOrWhiteSpace(s8))
             {
@@ -148,8 +148,8 @@ namespace SetupWizard.UI.Pages
                 _state.SelectedCertStoreName = selectedCert.StoreName;
             }
 
-            _state.Net48SiteName = s48;
-            _state.Net8SiteName = s8;
+            _state.AtharAdminPortalSiteName = s48;
+            _state.AtharAPISiteName = s8;
             _state.UseAutoSelfSignedCert = autoSelfSigned;
 
             errorMessage = null;

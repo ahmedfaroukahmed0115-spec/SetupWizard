@@ -112,11 +112,11 @@ Write-Output ""THUMBPRINT:$($cert.Thumbprint)""
 
             // Configure .NET Framework 4.8 Website (HTTPS Port 443)
             await CreateOrUpdateHttpsSiteAsync(
-                siteName: state.Net48SiteName,
-                appPoolName: state.Config.Net48App.AppPoolName,
+                siteName: state.AtharAdminPortalSiteName,
+                appPoolName: state.Config.AtharAdminPortal.AppPoolName,
                 managedRuntimeVersion: "v4.0",
-                physicalPath: state.Net48TargetPath,
-                port: state.Config.Net48App.Port,
+                physicalPath: state.AtharAdminPortalTargetPath,
+                port: state.Config.AtharAdminPortal.Port,
                 certThumbprint: thumbprint,
                 certStoreName: certStore,
                 serviceAccountUser: serviceUser,
@@ -126,11 +126,11 @@ Write-Output ""THUMBPRINT:$($cert.Thumbprint)""
 
             // Configure .NET Core 8 Website (HTTPS Port 440)
             await CreateOrUpdateHttpsSiteAsync(
-                siteName: state.Net8SiteName,
-                appPoolName: state.Config.Net8App.AppPoolName,
+                siteName: state.AtharAPISiteName,
+                appPoolName: state.Config.AtharAPI.AppPoolName,
                 managedRuntimeVersion: "",
-                physicalPath: state.Net8TargetPath,
-                port: state.Config.Net8App.Port,
+                physicalPath: state.AtharAPITargetPath,
+                port: state.Config.AtharAPI.Port,
                 certThumbprint: thumbprint,
                 certStoreName: certStore,
                 serviceAccountUser: serviceUser,
@@ -139,8 +139,8 @@ Write-Output ""THUMBPRINT:$($cert.Thumbprint)""
                 cancellationToken: cancellationToken).ConfigureAwait(false);
 
             // Configure Windows Firewall inbound rules for both HTTPS ports
-            await EnsureFirewallRuleAsync(state.Net48SiteName, state.Config.Net48App.Port, log, cancellationToken).ConfigureAwait(false);
-            await EnsureFirewallRuleAsync(state.Net8SiteName, state.Config.Net8App.Port, log, cancellationToken).ConfigureAwait(false);
+            await EnsureFirewallRuleAsync(state.AtharAdminPortalSiteName, state.Config.AtharAdminPortal.Port, log, cancellationToken).ConfigureAwait(false);
+            await EnsureFirewallRuleAsync(state.AtharAPISiteName, state.Config.AtharAPI.Port, log, cancellationToken).ConfigureAwait(false);
         }
 
         private static async Task CreateOrUpdateHttpsSiteAsync(
