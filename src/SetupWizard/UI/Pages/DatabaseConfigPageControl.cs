@@ -26,6 +26,10 @@ namespace SetupWizard.UI.Pages
         private SimpleButton _btnTestConnection;
         private LabelControl _lblTestResult;
         private InstallState _state;
+        private bool _connectionTestedAndPassed;
+        private bool _isLoadingState;
+
+        public event EventHandler<bool> ReadinessChanged;
 
         public DatabaseConfigPageControl()
         {
@@ -42,36 +46,54 @@ namespace SetupWizard.UI.Pages
 
             _txtServer = new TextEdit();
             _txtServer.Properties.NullValuePrompt = "e.g. localhost or 192.168.1.50\\SQLEXPRESS";
+            _txtServer.EditValueChanged += (s, e) => OnConnectionSettingChanged();
 
             _spinPort = new SpinEdit();
             _spinPort.Properties.MinValue = 1;
             _spinPort.Properties.MaxValue = 65535;
             _spinPort.Properties.IsFloatValue = false;
+            _spinPort.Properties.Mask.EditMask = "d";
+            _spinPort.Properties.Mask.UseMaskAsDisplayFormat = true;
+            _spinPort.Properties.DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
+            _spinPort.Properties.DisplayFormat.FormatString = "D";
+            _spinPort.Properties.EditFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
+            _spinPort.Properties.EditFormat.FormatString = "D";
             _spinPort.EditValue = 1433;
+            _spinPort.EditValueChanged += (s, e) => OnConnectionSettingChanged();
 
             _txtDatabase = new TextEdit();
             _txtDatabase.Properties.NullValuePrompt = "e.g. AppDatabase";
+            _txtDatabase.EditValueChanged += (s, e) => OnConnectionSettingChanged();
 
             _rgAuthMode = new RadioGroup();
             _rgAuthMode.Properties.Items.Add(new RadioGroupItem(false, "SQL Server Authentication"));
             _rgAuthMode.Properties.Items.Add(new RadioGroupItem(true, "Windows Authentication (Service Account)"));
             _rgAuthMode.Properties.Columns = 2;
-            _rgAuthMode.SelectedIndexChanged += (s, e) => UpdateAuthInputs();
+            _rgAuthMode.SelectedIndexChanged += (s, e) =>
+            {
+                UpdateAuthInputs();
+                OnConnectionSettingChanged();
+            };
 
             _txtSqlUsername = new TextEdit();
+            _txtSqlUsername.EditValueChanged += (s, e) => OnConnectionSettingChanged();
             _txtSqlPassword = new TextEdit();
             _txtSqlPassword.Properties.UseSystemPasswordChar = true;
+            _txtSqlPassword.EditValueChanged += (s, e) => OnConnectionSettingChanged();
 
             _txtSvcAccountUser = new TextEdit();
             _txtSvcAccountUser.Properties.NullValuePrompt = @"e.g. DOMAIN\svc_app or .\svc_app";
+            _txtSvcAccountUser.EditValueChanged += (s, e) => NotifyReadiness();
             _txtSvcAccountPassword = new TextEdit();
             _txtSvcAccountPassword.Properties.UseSystemPasswordChar = true;
+            _txtSvcAccountPassword.EditValueChanged += (s, e) => NotifyReadiness();
 
             _chkTrustCert = new CheckEdit
             {
                 Text = "Trust Server Certificate (recommended for self-signed SQL Server SSL)",
                 Checked = true
             };
+            _chkTrustCert.CheckedChanged += (s, e) => OnConnectionSettingChanged();
 
             _chkRunSqlScripts = new CheckEdit
             {
@@ -120,18 +142,33 @@ namespace SetupWizard.UI.Pages
 
         public void LoadState(InstallState state)
         {
-            _state = state;
-            _txtServer.Text = state.DbServer;
-            _spinPort.EditValue = state.DbPort;
-            _txtDatabase.Text = state.DbName;
-            _rgAuthMode.EditValue = state.DbUseWindowsAuth;
-            _txtSqlUsername.Text = state.DbUsername;
-            _txtSqlPassword.Text = state.DbPassword;
-            _txtSvcAccountUser.Text = state.ServiceAccountUsername;
-            _txtSvcAccountPassword.Text = state.ServiceAccountPassword;
-            _chkTrustCert.Checked = state.DbTrustServerCertificate;
-            _chkRunSqlScripts.Checked = state.RunDatabaseScripts;
-            UpdateAuthInputs();
+            _isLoadingState = true;
+            try
+            {
+                _state = state;
+                _txtServer.Text = state.DbServer;
+                _spinPort.EditValue = state.DbPort;
+                _txtDatabase.Text = state.DbName;
+                _rgAuthMode.EditValue = state.DbUseWindowsAuth;
+                _txtSqlUsername.Text = state.DbUsername;
+                _txtSqlPassword.Text = state.DbPassword;
+                _txtSvcAccountUser.Text = state.ServiceAccountUsername;
+                _txtSvcAccountPassword.Text = state.ServiceAccountPassword;
+                _chkTrustCert.Checked = state.DbTrustServerCertificate;
+                _chkRunSqlScripts.Checked = state.RunDatabaseScripts;
+                UpdateAuthInputs();
+            }
+            finally
+            {
+                _isLoadingState = false;
+            }
+
+            if (!_connectionTestedAndPassed)
+            {
+                _lblTestResult.Text = "Click 'Test SQL Server Connection' to verify database connectivity before continuing.";
+                _lblTestResult.Appearance.ForeColor = Color.DarkOrange;
+            }
+            NotifyReadiness();
         }
 
         public void SaveToState()
@@ -182,8 +219,46 @@ namespace SetupWizard.UI.Pages
                 }
             }
 
+            if (!_connectionTestedAndPassed)
+            {
+                errorMessage = "Please click 'Test SQL Server Connection' and verify connectivity succeeds before continuing.";
+                return false;
+            }
+
             errorMessage = null;
             return true;
+        }
+
+        private void OnConnectionSettingChanged()
+        {
+            if (_isLoadingState) return;
+            _connectionTestedAndPassed = false;
+            _lblTestResult.Text = "Connection settings changed — click 'Test SQL Server Connection' to enable Next.";
+            _lblTestResult.Appearance.ForeColor = Color.DarkOrange;
+            NotifyReadiness();
+        }
+
+        private bool ComputeReadiness()
+        {
+            if (!_connectionTestedAndPassed)
+                return false;
+
+            if (string.IsNullOrWhiteSpace(_txtServer.Text) || string.IsNullOrWhiteSpace(_txtDatabase.Text))
+                return false;
+
+            bool winAuth = Convert.ToBoolean(_rgAuthMode.EditValue ?? false);
+            if (!winAuth)
+            {
+                return !string.IsNullOrWhiteSpace(_txtSqlUsername.Text);
+            }
+
+            return !string.IsNullOrWhiteSpace(_txtSvcAccountUser.Text)
+                && !string.IsNullOrEmpty(_txtSvcAccountPassword.Text);
+        }
+
+        private void NotifyReadiness()
+        {
+            ReadinessChanged?.Invoke(this, ComputeReadiness());
         }
 
         private void UpdateAuthInputs()
@@ -207,6 +282,8 @@ namespace SetupWizard.UI.Pages
             }
 
             _btnTestConnection.Enabled = false;
+            _connectionTestedAndPassed = false;
+            NotifyReadiness();
             _lblTestResult.Text = $"Testing connection to {_state.DbServer}:{_state.DbPort} / {_state.DbName}...";
             _lblTestResult.Appearance.ForeColor = Color.DimGray;
 
@@ -221,12 +298,15 @@ namespace SetupWizard.UI.Pages
                     _state.DbPassword,
                     _state.DbTrustServerCertificate);
 
+                _connectionTestedAndPassed = result.Success;
                 _lblTestResult.Text = result.Message;
                 _lblTestResult.Appearance.ForeColor = result.Success ? Color.ForestGreen : Color.Firebrick;
+                _state.Logger?.Info($"[DB Test] {_state.DbServer},{_state.DbPort} / {_state.DbName}: {(result.Success ? "Passed" : "Failed")} — {result.Message}");
             }
             finally
             {
                 _btnTestConnection.Enabled = true;
+                NotifyReadiness();
             }
         }
     }

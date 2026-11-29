@@ -17,6 +17,7 @@ namespace SetupWizard.UI.Pages
         private HyperlinkLabelControl _lnkAtharAPI;
         private SimpleButton _btnOpenLog;
         private SimpleButton _btnOpenLogFolder;
+        private SimpleButton _btnExportMachineKey;
         private InstallState _state;
 
         public CompletionPageControl()
@@ -73,6 +74,41 @@ namespace SetupWizard.UI.Pages
                 }
             };
 
+            _btnExportMachineKey = new SimpleButton { Text = "Export Machine Key (for Load Balancer)...", Height = 30 };
+            _btnExportMachineKey.Click += (s, e) =>
+            {
+                if (_state?.AppliedMachineKey == null || !_state.AppliedMachineKey.IsValid)
+                {
+                    XtraMessageBox.Show("No machine key was configured in this session.", "Export Machine Key", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                using (var dlg = new SaveFileDialog
+                {
+                    Title = "Export Shared Machine Key for Load-Balanced Servers",
+                    Filter = "Machine Key JSON (*.json)|*.json|Machine Key XML (*.xml)|*.xml",
+                    FileName = "AtharAdminPortal_MachineKey.json"
+                })
+                {
+                    if (dlg.ShowDialog() == DialogResult.OK)
+                    {
+                        try
+                        {
+                            Services.ConfigUpdater.ExportMachineKeyToFile(dlg.FileName, _state.AppliedMachineKey);
+                            XtraMessageBox.Show(
+                                $"Machine key exported successfully to:\n{dlg.FileName}\n\nImport this file on your second server (Step 5) so both servers share the same key under your load balancer.",
+                                "Machine Key Exported",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Information);
+                        }
+                        catch (Exception ex)
+                        {
+                            XtraMessageBox.Show($"Failed to export machine key: {ex.Message}", "Export Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        }
+                    }
+                }
+            };
+
             var root = layout.Root;
             root.GroupBordersVisible = false;
             root.AddItem("", _lblHeadline).TextVisible = false;
@@ -85,6 +121,7 @@ namespace SetupWizard.UI.Pages
             linksGroup.AddItem("", _lnkAtharAPI).TextVisible = false;
             linksGroup.AddItem("", _btnOpenLog).TextVisible = false;
             linksGroup.AddItem("", _btnOpenLogFolder).TextVisible = false;
+            linksGroup.AddItem("", _btnExportMachineKey).TextVisible = false;
 
             layout.EndUpdate();
             Controls.Add(layout);
@@ -116,6 +153,7 @@ namespace SetupWizard.UI.Pages
             _lnkAtharAPI.Text = $"Open .NET Core 8 App (https://localhost:{state.Config.AtharAPI.Port})";
             _lnkAtharAdminPortal.Enabled = showAppLinks;
             _lnkAtharAPI.Enabled = showAppLinks;
+            _btnExportMachineKey.Enabled = showAppLinks && state.AppliedMachineKey != null && state.AppliedMachineKey.IsValid;
 
             string logInfo = $"Setup Log File: {state.LogFilePath}";
             if (!string.IsNullOrWhiteSpace(state.SecondaryLogFilePath))

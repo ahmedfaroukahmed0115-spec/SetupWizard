@@ -12,9 +12,11 @@ namespace SetupWizard
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
-            var logger = new SetupLogger(AppDomain.CurrentDomain.BaseDirectory);
+            string overrideLogDir = ParseArgValue(args, "--log-dir");
+            bool launchUninstall = HasFlag(args, "--uninstall");
+            var logger = new SetupLogger(AppDomain.CurrentDomain.BaseDirectory, overrideLogDir);
 
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (s, e) =>
@@ -50,8 +52,9 @@ namespace SetupWizard
                 WindowsFormsSettings.SetPerMonitorDpiAware();
                 WindowsFormsSettings.LoadApplicationSettings();
                 UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXICompact);
+                WindowsFormsSettings.SetAccentColor(System.Drawing.Color.FromArgb(124, 58, 237));
 
-                Application.Run(new MainWizardForm(logger));
+                Application.Run(new MainWizardForm(logger, launchUninstall));
             }
             catch (Exception ex)
             {
@@ -63,6 +66,30 @@ namespace SetupWizard
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }
+        }
+
+        private static string ParseArgValue(string[] args, string flag)
+        {
+            if (args == null) return null;
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase))
+                {
+                    return args[i + 1];
+                }
+            }
+            return null;
+        }
+
+        private static bool HasFlag(string[] args, string flag)
+        {
+            if (args == null) return false;
+            foreach (string a in args)
+            {
+                if (string.Equals(a, flag, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
         }
     }
 }

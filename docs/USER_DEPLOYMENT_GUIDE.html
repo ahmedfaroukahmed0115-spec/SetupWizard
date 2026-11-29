@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>SetupWizard — User &amp; Deployment Guide</title>
+<style>
+  @page {
+    size: A4;
+    margin: 16mm 15mm 18mm 15mm;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+    color: #1e293b;
+    line-height: 1.5;
+    font-size: 10.5pt;
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+  }
+  .cover {
+    page-break-after: always;
+    min-height: 255mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: linear-gradient(155deg, #0f172a 0%, #1e3a5f 55%, #0369a1 100%);
+    color: #ffffff;
+    border-radius: 10px;
+    padding: 44px 40px;
+  }
+  .cover-badge {
+    display: inline-block;
+    background: rgba(255,255,255,0.16);
+    border: 1px solid rgba(255,255,255,0.3);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 9.5pt;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+  .cover h1 {
+    font-size: 32pt;
+    line-height: 1.15;
+    margin: 20px 0 12px 0;
+    font-weight: 700;
+  }
+  .cover .subtitle {
+    font-size: 13pt;
+    color: #cbd5e1;
+    max-width: 520px;
+    margin-bottom: 28px;
+  }
+  .cover-diagram {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 10px;
+    padding: 18px;
+    margin: 16px 0;
+  }
+  .cover-meta {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    border-top: 1px solid rgba(255,255,255,0.25);
+    padding-top: 18px;
+    font-size: 9.5pt;
+  }
+  .cover-meta div span {
+    display: block;
+    color: #93c5fd;
+    font-size: 8.5pt;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  h2 {
+    color: #0f3d6e;
+    font-size: 16pt;
+    border-bottom: 2px solid #0284c7;
+    padding-bottom: 5px;
+    margin-top: 22px;
+    margin-bottom: 12px;
+    page-break-after: avoid;
+  }
+  h3 {
+    color: #1e3a5f;
+    font-size: 12pt;
+    margin-top: 16px;
+    margin-bottom: 6px;
+    page-break-after: avoid;
+  }
+  p { margin: 6px 0 10px 0; }
+  ul, ol { margin: 6px 0 12px 0; padding-left: 22px; }
+  li { margin-bottom: 4px; }
+
+  .page-break { page-break-before: always; }
+  .avoid-break { page-break-inside: avoid; }
+
+  .callout {
+    border-left: 4px solid #0284c7;
+    background: #f0f9ff;
+    padding: 10px 14px;
+    border-radius: 0 6px 6px 0;
+    margin: 10px 0 14px 0;
+    font-size: 9.8pt;
+    page-break-inside: avoid;
+  }
+  .callout.warn {
+    border-left-color: #d97706;
+    background: #fffbeb;
+  }
+  .callout.success {
+    border-left-color: #16a34a;
+    background: #f0fdf4;
+  }
+  .callout strong { color: #0f172a; }
+
+  pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    padding: 10px 14px;
+    border-radius: 6px;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 8.8pt;
+    line-height: 1.45;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 8px 0 12px 0;
+    page-break-inside: avoid;
+  }
+  code {
+    background: #f1f5f9;
+    color: #0f3d6e;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: Consolas, monospace;
+    font-size: 9.2pt;
+  }
+  pre code { background: transparent; color: inherit; padding: 0; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0 14px 0;
+    font-size: 9.4pt;
+    page-break-inside: avoid;
+  }
+  th {
+    background: #0f3d6e;
+    color: #ffffff;
+    text-align: left;
+    padding: 7px 10px;
+    font-weight: 600;
+  }
+  td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 10px;
+    vertical-align: top;
+  }
+  tr:nth-child(even) td { background: #f8fafc; }
+
+  /* Mockup Window Cards (DevExpress WinForms style) */
+  .mockup {
+    border: 1px solid #94a3b8;
+    border-radius: 8px;
+    overflow: hidden;
+    margin: 12px 0 16px 0;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+    background: #ffffff;
+    page-break-inside: avoid;
+  }
+  .mockup-titlebar {
+    background: #f1f5f9;
+    border-bottom: 1px solid #cbd5e1;
+    padding: 6px 12px;
+    font-size: 8.8pt;
+    font-weight: 600;
+    color: #334155;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .mockup-dots { display: flex; gap: 6px; }
+  .mockup-dots span {
+    width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: #cbd5e1;
+  }
+  .mockup-header {
+    padding: 10px 16px 6px 16px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .mockup-header .step-title {
+    color: #0284c7;
+    font-size: 11.5pt;
+    font-weight: 600;
+  }
+  .mockup-header .step-desc {
+    color: #64748b;
+    font-size: 8.5pt;
+    margin-top: 2px;
+  }
+  .mockup-body {
+    padding: 12px 16px;
+    font-size: 8.8pt;
+    background: #ffffff;
+  }
+  .mockup-footer {
+    background: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+    padding: 7px 16px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .btn-mock {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    padding: 3px 14px;
+    border-radius: 4px;
+    font-size: 8.5pt;
+    font-weight: 600;
+  }
+  .btn-mock.primary {
+    background: #0284c7;
+    border-color: #0284c7;
+    color: #ffffff;
+  }
+  .field-row {
+    display: grid;
+    grid-template-columns: 165px 1fr;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .field-label { color: #334155; font-weight: 500; font-size: 8.6pt; }
+  .field-input {
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 4px 8px;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 8.6pt;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .group-box {
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    padding: 8px 10px;
+    margin-top: 8px;
+    background: #f8fafc;
+  }
+  .group-box-title {
+    font-weight: 600;
+    color: #334155;
+    font-size: 8.5pt;
+    margin-bottom: 6px;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 3px;
+  }
+  .pill {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 4px;
+    font-size: 8pt;
+    font-weight: 700;
+  }
+  .pill.pass { background: #dcfce7; color: #166534; }
+  .pill.warn { background: #fef3c7; color: #92400e; }
+  .pill.upgrade { background: #dbeafe; color: #1d4ed8; }
+  .progress-track {
+    height: 16px;
+    background: #e2e8f0;
+    border-radius: 4px;
+    overflow: hidden;
+    position: relative;
+  }
+  .progress-fill {
+    height: 100%;
+    background: #0284c7;
+    color: #ffffff;
+    font-size: 8pt;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .path-mono {
+    font-family: Consolas, monospace;
+    color: #0369a1;
+    font-size: 8.4pt;
+  }
+  .toc-box {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin-bottom: 16px;
+  }
+  .toc-box ol { margin: 4px 0 0 0; }
+  .toc-box li { font-weight: 600; color: #0f3d6e; margin-bottom: 5px; }
+</style>
+</head>
+<body>
+
+<!-- ==================== COVER PAGE ==================== -->
+<div class="cover">
+  <div>
+    <span class="cover-badge">Deployment &amp; Operations Manual</span>
+    <h1>Athar Enterprise Suite<br/>SetupWizard User Guide</h1>
+    <p class="subtitle">
+      Complete step-by-step deployment guide covering server prerequisites, SQL Server database preparation,
+      SSL certificate creation &amp; import, fresh installation, selective component updates, uninstall, and log troubleshooting.
+    </p>
+
+    <div class="cover-diagram">
+      <svg viewBox="0 0 680 185" width="100%" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#7dd3fc"/>
+          </marker>
+        </defs>
+        <!-- Box 1 -->
+        <rect x="10" y="18" width="145" height="62" rx="8" fill="#1e3a5f" stroke="#38bdf8" stroke-width="1.5"/>
+        <text x="82" y="42" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1. Prerequisites</text>
+        <text x="82" y="60" text-anchor="middle" fill="#bae6fd" font-size="9">SQL DB • SSL Cert • Admin</text>
+
+        <line x1="155" y1="49" x2="188" y2="49" stroke="#7dd3fc" stroke-width="2" marker-end="url(#arrow)"/>
+
+        <!-- Box 2 -->
+        <rect x="192" y="18" width="145" height="62" rx="8" fill="#1e3a5f" stroke="#38bdf8" stroke-width="1.5"/>
+        <text x="264" y="42" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2. SetupWizard</text>
+        <text x="264" y="60" text-anchor="middle" fill="#bae6fd" font-size="9">Pre-flight • Drive • Config</text>
+
+        <line x1="337" y1="49" x2="370" y2="49" stroke="#7dd3fc" stroke-width="2" marker-end="url(#arrow)"/>
+
+        <!-- Box 3 -->
+        <rect x="374" y="18" width="145" height="62" rx="8" fill="#1e3a5f" stroke="#38bdf8" stroke-width="1.5"/>
+        <text x="446" y="42" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">3. IIS &amp; Services</text>
+        <text x="446" y="60" text-anchor="middle" fill="#bae6fd" font-size="9">HTTPS 443/440 • Services</text>
+
+        <line x1="519" y1="49" x2="552" y2="49" stroke="#7dd3fc" stroke-width="2" marker-end="url(#arrow)"/>
+
+        <!-- Box 4 -->
+        <rect x="556" y="18" width="114" height="62" rx="8" fill="#14532d" stroke="#4ade80" stroke-width="1.5"/>
+        <text x="613" y="42" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">4. Live!</text>
+        <text x="613" y="60" text-anchor="middle" fill="#bbf7d0" font-size="9">Logs • Verified</text>
+
+        <!-- Bottom deployed architecture -->
+        <rect x="10" y="106" width="195" height="64" rx="7" fill="rgba(255,255,255,0.08)" stroke="#94a3b8" stroke-width="1"/>
+        <text x="107" y="128" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="700">AtharAdminPortal (.NET 4.8)</text>
+        <text x="107" y="144" text-anchor="middle" fill="#7dd3fc" font-size="9">HTTPS :443 • /ffimages → Logs</text>
+        <text x="107" y="159" text-anchor="middle" fill="#cbd5e1" font-size="8.5">&lt;Drive&gt;\inetpub\wwwroot\AtharAdminPortal</text>
+
+        <rect x="220" y="106" width="195" height="64" rx="7" fill="rgba(255,255,255,0.08)" stroke="#94a3b8" stroke-width="1"/>
+        <text x="317" y="128" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="700">AtharAPI (.NET Core)</text>
+        <text x="317" y="144" text-anchor="middle" fill="#7dd3fc" font-size="9">HTTPS :440 • ANCM V2</text>
+        <text x="317" y="159" text-anchor="middle" fill="#cbd5e1" font-size="8.5">&lt;Drive&gt;\inetpub\wwwroot\AtharAPI</text>
+
+        <rect x="430" y="106" width="240" height="64" rx="7" fill="rgba(255,255,255,0.08)" stroke="#94a3b8" stroke-width="1"/>
+        <text x="550" y="128" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="700">Services, Logs &amp; Database</text>
+        <text x="550" y="144" text-anchor="middle" fill="#7dd3fc" font-size="9">AtharBEService • AtharCleanupService</text>
+        <text x="550" y="159" text-anchor="middle" fill="#cbd5e1" font-size="8.5">&lt;Drive&gt;\&lt;Root&gt;\Services | Logs | UpgradeFiles</text>
+      </svg>
+    </div>
+  </div>
+
+  <div class="cover-meta">
+    <div><span>Target Platform</span>Windows Server (64-bit) / IIS</div>
+    <div><span>Deployment Mode</span>100% Offline Installer</div>
+    <div><span>Audience</span>Deployment Engineers &amp; SysAdmins</div>
+  </div>
+</div>
+
+<!-- ==================== TABLE OF CONTENTS & SECTION 1 ==================== -->
+<div class="toc-box">
+  <strong style="font-size:11pt; color:#0f3d6e;">Table of Contents</strong>
+  <ol>
+    <li>Pre-Deployment Prerequisites (Server, Database &amp; SSL Certificate Setup)</li>
+    <li>Fresh Installation Walkthrough (Steps 1–7 with Visual Guides)</li>
+    <li>Selective Update &amp; Repair of an Existing Installation</li>
+    <li>Uninstalling the Application</li>
+    <li>Setup Logs, Verification Checklist &amp; Troubleshooting</li>
+  </ol>
+</div>
+
+<h2>1. Pre-Deployment Prerequisites</h2>
+<p>Before running <code>SetupWizard.exe</code>, complete the checklist below so the installation runs smoothly without interruptions.</p>
+
+<h3>1.1 Server &amp; Offline Package Requirements</h3>
+<table>
+  <tr><th style="width:26%">Requirement</th><th>Details</th></tr>
+  <tr><td><strong>Operating System</strong></td><td>64-bit Windows Server 2016 / 2019 / 2022 or Windows 10 / 11 Pro/Enterprise.</td></tr>
+  <tr><td><strong>Permissions</strong></td><td>Local <strong>Administrator</strong> account (SetupWizard requests UAC elevation automatically).</td></tr>
+  <tr><td><strong>HTTPS Ports</strong></td><td>TCP ports <strong>443</strong> (<code>AtharAdminPortal</code>) and <strong>440</strong> (<code>AtharAPI</code>) must be free.</td></tr>
+  <tr><td><strong>Offline Bundle</strong></td><td>Copy the entire release folder (<code>SetupWizard.exe</code>, <code>installer.config.json</code>, <code>Payloads\</code>, <code>Prerequisites\</code>) to a local drive on the server.</td></tr>
+</table>
+
+<h3>1.2 Preparing SQL Server &amp; Database</h3>
+<p>SetupWizard can automatically create the target database and run all SQL migration scripts, provided SQL Server is reachable and your login has permission.</p>
+
+<ol>
+  <li><strong>Enable TCP/IP &amp; Verify SQL Port</strong>:
+    Open <em>SQL Server Configuration Manager</em> → <em>SQL Server Network Configuration</em> → <em>Protocols for &lt;Instance&gt;</em> → ensure <strong>TCP/IP</strong> is <strong>Enabled</strong>. Right-click <em>TCP/IP</em> → <em>Properties</em> → <em>IP Addresses</em> → note the TCP Port under <strong>IPAll</strong> (default <code>1433</code>, or custom port e.g. <code>62222</code>). Restart the SQL Server service if changed.
+  </li>
+  <li><strong>Open SQL Server Firewall Port (if SQL Server is on another machine)</strong>:
+    <pre>New-NetFirewallRule -DisplayName "SQL Server TCP 1433" -Direction Inbound -Protocol TCP -LocalPort 1433 -Action Allow</pre>
+  </li>
+  <li><strong>Create Database &amp; Login (Recommended for Least-Privilege Environments)</strong>:
+    Run the following T-SQL in SQL Server Management Studio (SSMS) if you prefer pre-creating the database and dedicated login instead of using <code>sa</code>:
+    <pre>-- Option A: SQL Server Authentication Login
+CREATE DATABASE [AtharDB];
+GO
+CREATE LOGIN [athar_app] WITH PASSWORD = N'StrongP@ssw0rd!', CHECK_POLICY = ON;
+GO
+USE [AtharDB];
+CREATE USER [athar_app] FOR LOGIN [athar_app];
+ALTER ROLE [db_owner] ADD MEMBER [athar_app];
+GO
+
+-- Option B: Windows Authentication (Domain Service Account)
+CREATE LOGIN [CORP\svc_athar] FROM WINDOWS;
+GO
+USE [AtharDB];
+CREATE USER [CORP\svc_athar] FOR LOGIN [CORP\svc_athar];
+ALTER ROLE [db_owner] ADD MEMBER [CORP\svc_athar];
+GO</pre>
+  </li>
+</ol>
+
+<div class="callout">
+  <strong>Note:</strong> If you use <strong>Windows Authentication</strong>, have the Windows Service Account credentials (<code>DOMAIN\username</code> + password) ready. SetupWizard automatically grants <em>Log on as a service</em> (<code>SeServiceLogonRight</code>), configures both IIS Application Pools and Windows Services to run under that account, and applies NTFS folder permissions.
+</div>
+
+<div class="page-break"></div>
+
+<h3>1.3 Preparing an SSL Certificate for HTTPS (Ports 443 &amp; 440)</h3>
+<p>Both websites run over HTTPS. You have <strong>two options</strong> for the SSL certificate:</p>
+
+<table>
+  <tr><th style="width:28%">Option</th><th>When to Use &amp; How to Prepare</th></tr>
+  <tr>
+    <td><strong>Option A — Auto-Generate in SetupWizard</strong><br/><em>(Easiest / Staging / Internal)</em></td>
+    <td>No manual steps required! On Step 5, select <em>Auto-generate a Self-Signed SSL Certificate</em>. SetupWizard creates a 5-year certificate for <code>localhost</code> and the server hostname and trusts it in <code>LocalMachine\Root</code>.</td>
+  </tr>
+  <tr>
+    <td><strong>Option B — Use an Organization / CA Certificate (.pfx)</strong><br/><em>(Recommended for Production)</em></td>
+    <td>Import your <code>.pfx</code> certificate (with private key) into the <strong>Local Computer</strong> store (<code>LocalMachine\My</code> or <code>WebHosting</code>) before running Step 5.</td>
+  </tr>
+</table>
+
+<p><strong>How to Import a Production <code>.pfx</code> Certificate (Option B):</strong></p>
+<ol>
+  <li><strong>Via GUI (<code>certlm.msc</code>)</strong>: Press <code>Win + R</code> → type <code>certlm.msc</code> → expand <strong>Personal</strong> → right-click <strong>Certificates</strong> → <strong>All Tasks → Import...</strong> → select your <code>.pfx</code> file → enter the password → check <em>Mark this key as exportable</em> (optional) → place in <strong>Personal</strong> → Finish.</li>
+  <li><strong>Or via Administrator PowerShell</strong>:
+    <pre>$pwd = ConvertTo-SecureString -String "YourPfxPassword" -Force -AsPlainText
+Import-PfxCertificate -FilePath "C:\Temp\server-ssl.pfx" -CertStoreLocation "Cert:\LocalMachine\My" -Password $pwd</pre>
+  </li>
+  <li><strong>Or Create a Custom Self-Signed Cert with Specific DNS Names</strong>:
+    <pre>New-SelfSignedCertificate -DnsName "portal.company.local", "api.company.local", "localhost" `
+  -CertStoreLocation "Cert:\LocalMachine\My" -FriendlyName "Athar Production SSL" -NotAfter (Get-Date).AddYears(5)</pre>
+  </li>
+</ol>
+
+<div class="callout warn">
+  <strong>Certificate Requirements:</strong> The certificate must be in <code>LocalMachine\My</code> (Personal) or <code>LocalMachine\WebHosting</code>, must have a <strong>private key</strong>, and must not be expired. SetupWizard will list it automatically in the Step 5 dropdown.
+</div>
+
+<!-- ==================== SECTION 2: FRESH INSTALL ==================== -->
+<div class="page-break"></div>
+<h2>2. Fresh Installation Walkthrough (Steps 1–7)</h2>
+<p>Right-click <code>SetupWizard.exe</code> and choose <strong>Run as administrator</strong> (or double-click and accept the UAC prompt).</p>
+
+<h3>Step 1 of 6 — Pre-flight &amp; Connectivity Check</h3>
+<p>SetupWizard checks Administrator rights, 64-bit Windows, network interfaces, SQL Server TCP reachability, ports 443/440, and offline payloads. Enter your SQL Server host &amp; port in the top bar and click <strong>Run Checks</strong>.</p>
+
+<div class="mockup">
+  <div class="mockup-titlebar"><span>Athar Enterprise Suite Setup (1.0.0)</span><div class="mockup-dots"><span></span><span></span><span></span></div></div>
+  <div class="mockup-header">
+    <div class="step-title">Step 1 of 6 — Pre-flight &amp; Connectivity Check</div>
+    <div class="step-desc">Checking administrator rights, network/host connectivity, ports 443 &amp; 440, and offline packages.</div>
+  </div>
+  <div class="mockup-body">
+    <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px;">
+      <span>Optional Connectivity Host:</span>
+      <span class="field-input" style="width:150px;">localhost</span>
+      <span>Port:</span>
+      <span class="field-input" style="width:70px;">1433</span>
+      <span class="btn-mock">Run Checks</span>
+    </div>
+    <table style="margin:0;">
+      <tr><th>Category</th><th>Check</th><th>Status</th><th>Details</th></tr>
+      <tr><td>System</td><td>Administrator Privileges</td><td><span class="pill pass">Passed</span></td><td>Running with elevated Administrator privileges.</td></tr>
+      <tr><td>System</td><td>Windows 64-bit OS</td><td><span class="pill pass">Passed</span></td><td>Microsoft Windows NT 10.0 (x64)</td></tr>
+      <tr><td>Connectivity</td><td>TCP Connectivity (localhost:1433)</td><td><span class="pill pass">Passed</span></td><td>Successfully connected to localhost:1433.</td></tr>
+      <tr><td>Connectivity</td><td>HTTPS Ports 443 &amp; 440</td><td><span class="pill pass">Passed</span></td><td>Ports 443 and 440 are available.</td></tr>
+      <tr><td>Offline Bundle</td><td>Payloads, Services &amp; Prerequisites</td><td><span class="pill pass">Passed</span></td><td>Found all web apps, 2 services, SQL scripts &amp; installers.</td></tr>
+    </table>
+    <div style="margin-top:8px; color:#15803d; font-weight:700;">All required pre-flight checks passed. Click Next to scan system prerequisites.</div>
+  </div>
+  <div class="mockup-footer"><span class="btn-mock primary">Next &gt;</span><span class="btn-mock">Cancel</span></div>
+</div>
+
+<div class="page-break"></div>
+<h3>Step 2 of 6 — System Prerequisites</h3>
+<p>Scans IIS + ASP.NET 4.8, .NET Framework 4.8, IIS URL Rewrite 2.1, and the .NET Core Hosting Bundle. Any missing component is marked <strong>Missing (Will Install)</strong> and installed automatically in Step 6.</p>
+
+<div class="mockup">
+  <div class="mockup-titlebar"><span>Athar Enterprise Suite Setup (1.0.0)</span><div class="mockup-dots"><span></span><span></span><span></span></div></div>
+  <div class="mockup-header">
+    <div class="step-title">Step 2 of 6 — System Prerequisites</div>
+    <div class="step-desc">Scanning IIS + ASP.NET 4.8, .NET Framework 4.8, URL Rewrite 2.1, and .NET Core Hosting Bundle.</div>
+  </div>
+  <div class="mockup-body">
+    <table style="margin:0;">
+      <tr><th>Category</th><th>Component</th><th>Status</th><th>Details</th></tr>
+      <tr><td>Web Server</td><td>IIS &amp; ASP.NET 4.8 Components</td><td><span class="pill upgrade">Missing (Will Install)</span></td><td>Missing features will be enabled via DISM.</td></tr>
+      <tr><td>Runtime</td><td>.NET Framework 4.8</td><td><span class="pill pass">Installed</span></td><td>.NET Framework 4.8+ detected (Release 533509).</td></tr>
+      <tr><td>IIS Module</td><td>IIS URL Rewrite Module 2.1</td><td><span class="pill upgrade">Missing (Will Install)</span></td><td>Will install from Prerequisites\rewrite_amd64_en-US.msi.</td></tr>
+      <tr><td>Runtime</td><td>.NET Core Hosting Bundle (&gt;= 8.0.0)</td><td><span class="pill pass">Installed</span></td><td>Installed (ASP.NET Core 8.0.34 + ANCM V2).</td></tr>
+    </table>
+  </div>
+  <div class="mockup-footer"><span class="btn-mock">&lt; Back</span><span class="btn-mock primary">Next &gt;</span><span class="btn-mock">Cancel</span></div>
+</div>
+
+<div class="page-break"></div>
+
+<h3>Step 3 of 6 — Select Installation Drive</h3>
+<p>Select your target drive from the <strong>Target Drive</strong> dropdown and enter a root folder name. Both web applications are deployed inside <code>&lt;Drive&gt;\inetpub\wwwroot\</code>, while <code>Logs</code>, <code>UpgradeFiles</code>, and Windows Services are placed under <code>&lt;Drive&gt;\&lt;RootFolder&gt;\</code>.</p>
+
+<div class="mockup">
+  <div class="mockup-titlebar"><span>Athar Enterprise Suite Setup (1.0.0)</span><div class="mockup-dots"><span></span><span></span><span></span></div></div>
+  <div class="mockup-header">
+    <div class="step-title">Step 3 of 6 — Select Installation Drive</div>
+    <div class="step-desc">Choose the target drive and folder where both .NET applications and support folders will be placed.</div>
+  </div>
+  <div class="mockup-body">
+    <div class="field-row">
+      <div class="field-label">Target Drive:</div>
+      <div style="display:flex; gap:8px;">
+        <div class="field-input" style="flex:1;"><span>E:\ (New Volume) [Fixed] — 61.4 GB free of 297.0 GB</span><span>▾</span></div>
+        <span class="btn-mock">Refresh Drives</span>
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field-label">Selected Drive Usage:</div>
+      <div class="progress-track"><div class="progress-fill" style="width:79%;">79%</div></div>
+    </div>
+    <div class="field-row">
+      <div class="field-label">Installation Root Folder:</div>
+      <div class="field-input">Athar</div>
+    </div>
+    <div class="group-box">
+      <div class="group-box-title">Target Deployment Paths</div>
+      <div class="field-row"><div class="field-label">IIS WWW Root Folder:</div><div class="path-mono">E:\inetpub\wwwroot</div></div>
+      <div class="field-row"><div class="field-label">.NET Framework 4.8 App (443):</div><div class="path-mono">E:\inetpub\wwwroot\AtharAdminPortal</div></div>
+      <div class="field-row"><div class="field-label">.NET Core App (440):</div><div class="path-mono">E:\inetpub\wwwroot\AtharAPI</div></div>
+      <div class="field-row"><div class="field-label">Logs Folder (/ffimages):</div><div class="path-mono">E:\Athar\Logs</div></div>
+      <div class="field-row" style="margin-bottom:0;"><div class="field-label">Upgrade Files Folder:</div><div class="path-mono">E:\Athar\UpgradeFiles</div></div>
+    </div>
+  </div>
+  <div class="mockup-footer"><span class="btn-mock">&lt; Back</span><span class="btn-mock primary">Next &gt;</span><span class="btn-mock">Cancel</span></div>
+</div>
+
+<h3>Step 4 of 6 — Database Configuration</h3>
+<p>Enter your SQL Server details and click <strong>Test SQL Server Connection</strong> to confirm connectivity before proceeding.</p>
+
+<div class="mockup">
+  <div class="mockup-titlebar"><span>Athar Enterprise Suite Setup (1.0.0)</span><div class="mockup-dots"><span></span><span></span><span></span></div></div>
+  <div class="mockup-header">
+    <div class="step-title">Step 4 of 6 — Database Configuration</div>
+    <div class="step-desc">Enter SQL Server details to patch web.config, appsettings.json, service configs, and run SQL scripts.</div>
+  </div>
+  <div class="mockup-body">
+    <div class="field-row"><div class="field-label">SQL Server Host / IP:</div><div class="field-input">localhost</div></div>
+    <div class="field-row"><div class="field-label">SQL Server Port:</div><div class="field-input" style="width:120px;">1433</div></div>
+    <div class="field-row"><div class="field-label">Database Name:</div><div class="field-input">AtharDB</div></div>
+    <div class="field-row"><div class="field-label">Authentication Mode:</div><div>◉ SQL Server Authentication &nbsp;&nbsp; ○ Windows Authentication (Service Account)</div></div>
+    <div class="field-row"><div class="field-label">Username / Password:</div><div style="display:flex; gap:8px;"><span class="field-input" style="flex:1;">athar_app</span><span class="field-input" style="flex:1;">••••••••••••</span></div></div>
+    <div style="margin-top:6px;">☑ Trust Server Certificate &nbsp;&nbsp;&nbsp; ☑ Run Database SQL Scripts from Payloads\Database</div>
+    <div style="margin-top:8px; display:flex; align-items:center; gap:10px;">
+      <span class="btn-mock">Test SQL Server Connection</span>
+      <span style="color:#15803d; font-weight:700;">✔ Connected successfully to SQL Server!</span>
+    </div>
+  </div>
+  <div class="mockup-footer"><span class="btn-mock">&lt; Back</span><span class="btn-mock primary">Next &gt;</span><span class="btn-mock">Cancel</span></div>
+</div>
+
+<div class="page-break"></div>
+
+<h3>Step 5 of 6 — IIS HTTPS Bindings &amp; SSL Certificate</h3>
+<p>Confirm both website names/ports and select either automatic self-signed SSL or your imported production certificate.</p>
+
+<div class="mockup">
+  <div class="mockup-titlebar"><span>Athar Enterprise Suite Setup (1.0.0)</span><div class="mockup-dots"><span></span><span></span><span></span></div></div>
+  <div class="mockup-header">
+    <div class="step-title">Step 5 of 6 — IIS HTTPS Bindings &amp; SSL Certificate</div>
+    <div class="step-desc">Bind .NET Framework 4.8 to HTTPS port 443 and .NET Core to HTTPS port 440.</div>
+  </div>
+  <div class="mockup-body">
+    <div class="group-box" style="margin-top:0;">
+      <div class="group-box-title">IIS Website &amp; HTTPS Port Bindings</div>
+      <div class="field-row"><div class="field-label">.NET 4.8 Site (Port 443):</div><div class="field-input">AtharAdminPortalWebSite &nbsp; (App Pool: AtharAdminPortalPool — v4.0)</div></div>
+      <div class="field-row" style="margin-bottom:0;"><div class="field-label">.NET Core Site (Port 440):</div><div class="field-input">AtharAPIWebSite &nbsp; (App Pool: AtharAPIPool — No Managed Code)</div></div>
+    </div>
+    <div class="group-box">
+      <div class="group-box-title">SSL Certificate for HTTPS (Ports 443 &amp; 440)</div>
+      <div style="margin-bottom:4px;">◉ Auto-generate a Self-Signed SSL Certificate (5-year validity, trusted locally)</div>
+      <div style="margin-bottom:6px;">○ Use an existing SSL Certificate from Local Machine Store</div>
+      <div class="field-row" style="margin-bottom:0;"><div class="field-label">Machine Certificate:</div><div class="field-input"><span>Athar Production SSL — CN=portal.company.local (Expires 2031-11-25) [My]</span><span>▾</span></div></div>
+    </div>
+  </div>
+  <div class="mockup-footer"><span class="btn-mock">&lt; Back</span><span class="btn-mock primary">Next &gt;</span><span class="btn-mock">Cancel</span></div>
+</div>
+
+<h3>Step 6 &amp; Step 7 — Installing &amp; Completion</h3>
+<p>Step 6 runs all 7 automated stages (Prerequisites → Deploy → Configs + Static <code>&lt;machineKey&gt;</code> → SQL Migrations → IIS Folders, Sites &amp; <code>/ffimages</code> → Windows Services → Receipt &amp; Logs). When complete, Step 7 displays clickable HTTPS links and log buttons.</p>
+
+<div class="mockup">
+  <div class="mockup-titlebar"><span>Athar Enterprise Suite Setup (1.0.0)</span><div class="mockup-dots"><span></span><span></span><span></span></div></div>
+  <div class="mockup-header">
+    <div class="step-title" style="color:#15803d;">Setup Complete — Athar Enterprise Suite installed successfully!</div>
+  </div>
+  <div class="mockup-body">
+    <pre style="margin:0 0 8px 0; font-size:8.2pt;">IIS WWW Root Folder:    E:\inetpub\wwwroot
+.NET Framework 4.8 App: E:\inetpub\wwwroot\AtharAdminPortal (https://localhost:443)
+Virtual Directory:      https://localhost:443/ffimages -&gt; E:\Athar\Logs
+Machine Key:            Static AES/HMACSHA256 configured in AtharAdminPortal\web.config
+.NET Core App:          E:\inetpub\wwwroot\AtharAPI (https://localhost:440)
+Windows Services:       AtharBEService, AtharCleanupService
+Setup Log File:         SetupLogs\setup_20261125_141500_SUCCESS.log</pre>
+    <div style="display:flex; gap:10px; align-items:center;">
+      <span style="color:#0284c7; text-decoration:underline; font-weight:600;">Open .NET 4.8 App (https://localhost:443)</span>
+      <span style="color:#0284c7; text-decoration:underline; font-weight:600;">Open .NET Core App (https://localhost:440)</span>
+      <span class="btn-mock">Open Setup Log File</span>
+      <span class="btn-mock">Open Setup Logs Folder</span>
+    </div>
+  </div>
+  <div class="mockup-footer"><span class="btn-mock primary">Finish</span></div>
+</div>
+
+<!-- ==================== SECTION 3 & 4: UPDATE & UNINSTALL ==================== -->
+<div class="page-break"></div>
+<h2>3. Updating or Repairing an Existing Installation</h2>
+<p>When you run a newer release of <code>SetupWizard.exe</code> on a server where the suite is already installed, SetupWizard detects the existing installation automatically and opens the <strong>Maintenance</strong> page first:</p>
+
+<div class="mockup">
+  <div class="mockup-titlebar"><span>Athar Enterprise Suite Setup (1.1.0)</span><div class="mockup-dots"><span></span><span></span><span></span></div></div>
+  <div class="mockup-header">
+    <div class="step-title">Existing Installation Detected</div>
+    <div class="step-desc">Choose whether to update/repair selected components or uninstall Athar Enterprise Suite.</div>
+  </div>
+  <div class="mockup-body">
+    <div style="margin-bottom:6px;"><strong>◉ Update / Repair</strong> — Update selected components below (auto-checks newer versions; creates backups)</div>
+    <div style="margin-bottom:10px;">○ Uninstall — Stop and remove Windows Services, IIS websites, App Pools, and deployed files</div>
+    <table style="margin:0;">
+      <tr><th style="width:55px;">Update</th><th>Component</th><th>Installed</th><th>Package</th><th>Status</th></tr>
+      <tr><td>☐</td><td>.NET Core Hosting Bundle</td><td>8.0.34</td><td>&gt;= 8.0.0</td><td><span class="pill pass">Up to date</span></td></tr>
+      <tr><td>☐</td><td>AtharAdminPortal (.NET 4.8)</td><td>1.0.0</td><td>1.0.0</td><td><span class="pill pass">Up to date</span></td></tr>
+      <tr><td>☑</td><td><strong>AtharAPI (.NET Core)</strong></td><td>1.0.0</td><td><strong>1.1.0</strong></td><td><span class="pill upgrade">Upgrade Available</span></td></tr>
+      <tr><td>☐</td><td>Service: AtharBEService</td><td>1.0.0</td><td>1.0.0</td><td><span class="pill pass">Up to date</span></td></tr>
+      <tr><td>☑</td><td><strong>Database Schema &amp; SQL Migrations</strong></td><td>1.0.0</td><td><strong>1.1.0</strong></td><td><span class="pill upgrade">Upgrade Available</span></td></tr>
+    </table>
+  </div>
+  <div class="mockup-footer"><span class="btn-mock primary">Next &gt;</span><span class="btn-mock">Cancel</span></div>
+</div>
+
+<ul>
+  <li><strong>Selective Updates:</strong> Only checked components are stopped, backed up, redeployed, and restarted. Untouched apps and services remain uninterrupted.</li>
+  <li><strong>Automatic Backups:</strong> Previous component files are copied to <code>&lt;Drive&gt;\&lt;Root&gt;\UpgradeFiles\Backups\&lt;Component&gt;_v&lt;OldVersion&gt;_&lt;Timestamp&gt;\</code> before overwriting.</li>
+  <li><strong>Incremental SQL Migrations:</strong> Scripts already recorded in <code>dbo.__SetupWizardMigrations</code> are automatically skipped; only newly added scripts run.</li>
+  <li><strong>Static MachineKey Preserved:</strong> Updating <code>AtharAdminPortal</code> preserves its existing static <code>&lt;machineKey&gt;</code> so active user sessions remain valid.</li>
+</ul>
+
+<h2>4. Uninstalling the Application</h2>
+<ol>
+  <li>Run <code>SetupWizard.exe</code> on the installed server.</li>
+  <li>Select <strong>Uninstall</strong> on the <em>Existing Installation Detected</em> page.</li>
+  <li><em>(Optional)</em> Check <strong>Also delete Logs and UpgradeFiles folders during uninstall</strong> if you want to purge logs and backups. Leave unchecked to keep them.</li>
+  <li>Click <strong>Next</strong> and confirm the prompt. SetupWizard runs a 4-step cleanup (Windows Services → IIS Websites, SSL Bindings, App Pools &amp; Firewall Rules → Deployed Files → Installation Receipt).</li>
+</ol>
+
+<!-- ==================== SECTION 5: LOGS & TROUBLESHOOTING ==================== -->
+<div class="page-break"></div>
+<h2>5. Setup Logs, Verification &amp; Troubleshooting</h2>
+
+<h3>5.1 Where Setup Logs Are Stored</h3>
+<ul>
+  <li><strong>Primary Location:</strong> <code>&lt;SetupWizardFolder&gt;\SetupLogs\</code> (automatically falls back to <code>C:\ProgramData\SetupWizard\Logs\</code> if run from a read-only share/ISO).</li>
+  <li><strong>Secondary Copy:</strong> <code>&lt;Drive&gt;\&lt;Root&gt;\Logs\</code> (copied automatically after installation completes).</li>
+  <li><strong>File Naming:</strong>
+    <ul>
+      <li><code>setup_yyyyMMdd_HHmmss_SUCCESS.log</code> — Setup completed cleanly.</li>
+      <li><code>setup_yyyyMMdd_HHmmss_FAILED.log</code> — Failed with exact <em>Failed Step</em>, <em>Reason</em>, <em>Next Action</em>, and stack trace.</li>
+      <li><code>setup_yyyyMMdd_HHmmss_CANCELLED.log</code> — Cancelled or closed before completion.</li>
+    </ul>
+  </li>
+</ul>
+
+<h3>5.2 Post-Deployment Verification Checklist</h3>
+<table>
+  <tr><th style="width:28%">Area</th><th>How to Verify</th></tr>
+  <tr><td><strong>Web Applications</strong></td><td>Browse to <code>https://localhost:443</code> (Portal) and <code>https://localhost:440</code> (API).</td></tr>
+  <tr><td><strong>Virtual Directory</strong></td><td>Open IIS Manager → expand <code>AtharAdminPortalWebSite</code> → verify <code>ffimages</code> points to <code>&lt;Drive&gt;\&lt;Root&gt;\Logs</code>.</td></tr>
+  <tr><td><strong>Static MachineKey</strong></td><td>Open <code>&lt;Drive&gt;\inetpub\wwwroot\AtharAdminPortal\web.config</code> and confirm <code>&lt;machineKey validation="HMACSHA256" decryption="AES" ... /&gt;</code> under <code>&lt;system.web&gt;</code>.</td></tr>
+  <tr><td><strong>Windows Services</strong></td><td>Open <code>services.msc</code> and verify <code>AtharBEService</code> and <code>AtharCleanupService</code> are registered with the expected Log On account.</td></tr>
+  <tr><td><strong>Installed Versions</strong></td><td>Open <code>&lt;Drive&gt;\&lt;Root&gt;\installed_manifest.json</code> to inspect recorded component versions.</td></tr>
+</table>
+
+<h3>5.3 Common Troubleshooting</h3>
+<table>
+  <tr><th style="width:30%">Symptom</th><th>Resolution</th></tr>
+  <tr><td><strong>Pre-flight Admin check fails</strong></td><td>Right-click <code>SetupWizard.exe</code> → <strong>Run as administrator</strong>.</td></tr>
+  <tr><td><strong>SQL Connection Test fails</strong></td><td>Verify SQL Server service is running, TCP/IP is enabled on the configured port, Windows Firewall allows the port, and credentials are valid.</td></tr>
+  <tr><td><strong>IIS site fails to start (443 / 440)</strong></td><td>Check port conflicts with <code>netstat -ano | findstr :443</code> and stop conflicting bindings in IIS Manager.</td></tr>
+  <tr><td><strong>Need to roll back an update</strong></td><td>Stop the App Pool or Service and restore files from <code>&lt;Drive&gt;\&lt;Root&gt;\UpgradeFiles\Backups\&lt;Component&gt;_v&lt;OldVersion&gt;_*\</code>.</td></tr>
+</table>
+
+<div class="callout success">
+  <strong>Need Support?</strong> Attach the latest <code>SetupLogs\setup_*_FAILED.log</code> file (along with <code>installed_manifest.json</code>) when contacting the engineering team.
+</div>
+
+</body>
+</html>

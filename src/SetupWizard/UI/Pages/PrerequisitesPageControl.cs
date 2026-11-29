@@ -21,6 +21,8 @@ namespace SetupWizard.UI.Pages
         private LabelControl _lblStatus;
         private InstallState _state;
 
+        public event EventHandler<bool> ReadinessChanged;
+
         public PrerequisitesPageControl()
         {
             InitializeUi();
@@ -111,9 +113,11 @@ namespace SetupWizard.UI.Pages
             _state = state;
 
             _btnRescan.Enabled = false;
+            ReadinessChanged?.Invoke(this, false);
             _lblStatus.Text = "Scanning machine prerequisites...";
             _lblStatus.Appearance.ForeColor = Color.DimGray;
 
+            bool scanSucceeded = false;
             try
             {
                 List<CheckItem> items = await _prereqManager.ScanPrerequisitesAsync(state);
@@ -135,6 +139,7 @@ namespace SetupWizard.UI.Pages
                     _lblStatus.Text = $"{missingCount} component(s) will be installed automatically during setup.";
                     _lblStatus.Appearance.ForeColor = Color.RoyalBlue;
                 }
+                scanSucceeded = true;
             }
             catch (Exception ex)
             {
@@ -145,6 +150,7 @@ namespace SetupWizard.UI.Pages
             finally
             {
                 _btnRescan.Enabled = true;
+                ReadinessChanged?.Invoke(this, scanSucceeded);
             }
         }
     }

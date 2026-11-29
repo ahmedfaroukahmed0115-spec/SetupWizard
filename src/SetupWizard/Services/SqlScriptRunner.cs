@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Data.SqlClient;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -78,11 +80,27 @@ namespace SetupWizard.Services
                 log($"Connecting to SQL Server '{state.DbServer},{state.DbPort}' / database '{state.DbName}'...");
                 await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
+                string migrationsTable = string.IsNullOrWhiteSpace(state.Config.DatabaseScripts.TrackMigrationsTable)
+                    ? "__SetupWizardMigrations"
+                    : state.Config.DatabaseScripts.TrackMigrationsTable.Trim();
+
+                await EnsureMigrationsTableAsync(connection, migrationsTable, cancellationToken).ConfigureAwait(false);
+                var appliedScripts = await GetAppliedMigrationsAsync(connection, migrationsTable, cancellationToken).ConfigureAwait(false);
+
+                int executedCount = 0;
                 foreach (string scriptPath in scriptFiles)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     string fileName = Path.GetFileName(scriptPath);
+
+                    if (appliedScripts.Contains(fileName))
+                    {
+                        log($"Skipping already-applied SQL migration '{fileName}'.");
+                        continue;
+                    }
+
                     string rawContent = File.ReadAllText(scriptPath);
+                    string checksum = ComputeSha256(rawContent);
                     string content = ConfigUpdater.ReplaceTokensInText(rawContent, tokens, out int replacedTokens, escapeForJson: false);
                     if (replacedTokens > 0)
                     {
@@ -101,8 +119,106 @@ namespace SetupWizard.Services
                             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                         }
                     }
-                    log($"SQL script '{fileName}' completed successfully.");
+
+                    await RecordMigrationAsync(
+                        connection,
+                        migrationsTable,
+                        fileName,
+                        state.Config.DatabaseScripts.Version ?? state.Config.ProductVersion,
+                        checksum,
+                        cancellationToken).ConfigureAwait(false);
+
+                    executedCount++;
+                    log($"SQL script '{fileName}' completed and recorded in dbo.{migrationsTable}.");
                 }
+
+                if (executedCount == 0)
+                {
+                    log("All database SQL migrations are already up to date.");
+                }
+            }
+        }
+
+        private static async Task EnsureMigrationsTableAsync(
+            SqlConnection connection,
+            string tableName,
+            CancellationToken cancellationToken)
+        {
+            string safeTable = tableName.Replace("]", "]]");
+            string sql = $@"
+IF OBJECT_ID(N'dbo.[{safeTable}]', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.[{safeTable}] (
+        ScriptName NVARCHAR(260) NOT NULL PRIMARY KEY,
+        AppliedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+        SchemaVersion NVARCHAR(50) NULL,
+        Checksum NVARCHAR(64) NULL
+    );
+END";
+            using (var cmd = new SqlCommand(sql, connection))
+            {
+                cmd.CommandTimeout = 60;
+                await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        private static async Task<HashSet<string>> GetAppliedMigrationsAsync(
+            SqlConnection connection,
+            string tableName,
+            CancellationToken cancellationToken)
+        {
+            var applied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string safeTable = tableName.Replace("]", "]]");
+            using (var cmd = new SqlCommand($"SELECT ScriptName FROM dbo.[{safeTable}]", connection))
+            {
+                cmd.CommandTimeout = 60;
+                using (var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        if (!reader.IsDBNull(0))
+                        {
+                            applied.Add(reader.GetString(0));
+                        }
+                    }
+                }
+            }
+            return applied;
+        }
+
+        private static async Task RecordMigrationAsync(
+            SqlConnection connection,
+            string tableName,
+            string scriptName,
+            string version,
+            string checksum,
+            CancellationToken cancellationToken)
+        {
+            string safeTable = tableName.Replace("]", "]]");
+            string sql = $@"
+INSERT INTO dbo.[{safeTable}] (ScriptName, AppliedAt, SchemaVersion, Checksum)
+VALUES (@ScriptName, SYSUTCDATETIME(), @SchemaVersion, @Checksum);";
+            using (var cmd = new SqlCommand(sql, connection))
+            {
+                cmd.Parameters.AddWithValue("@ScriptName", scriptName);
+                cmd.Parameters.AddWithValue("@SchemaVersion", (object)version ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@Checksum", (object)checksum ?? DBNull.Value);
+                cmd.CommandTimeout = 60;
+                await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        private static string ComputeSha256(string content)
+        {
+            using (var sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(content ?? string.Empty));
+                var sb = new StringBuilder(hash.Length * 2);
+                foreach (byte b in hash)
+                {
+                    sb.Append(b.ToString("X2"));
+                }
+                return sb.ToString();
             }
         }
 

@@ -141,6 +141,57 @@ namespace SetupWizard.Services
             return results;
         }
 
+        public static bool IsValidFqdn(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+
+            string trimmed = value.Trim();
+            if (trimmed.Length > 253 || trimmed.Contains("://") || trimmed.Contains("/") || trimmed.Contains(" "))
+                return false;
+
+            // Must contain at least one dot (FQDN, e.g. api.company.local) and not be a raw IP address
+            if (!trimmed.Contains(".") || IPAddress.TryParse(trimmed, out _))
+                return false;
+
+            string[] labels = trimmed.Split('.');
+            if (labels.Length < 2)
+                return false;
+
+            foreach (string label in labels)
+            {
+                if (string.IsNullOrEmpty(label) || label.Length > 63)
+                    return false;
+                if (label.StartsWith("-") || label.EndsWith("-"))
+                    return false;
+                if (!label.All(c => char.IsLetterOrDigit(c) || c == '-'))
+                    return false;
+            }
+
+            // TLD label must not be all numeric
+            string tld = labels[labels.Length - 1];
+            if (tld.Length < 2 || tld.All(char.IsDigit))
+                return false;
+
+            return true;
+        }
+
+        public static bool IsValidIpAddress(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+
+            string trimmed = value.Trim();
+            if (!IPAddress.TryParse(trimmed, out IPAddress parsed))
+                return false;
+
+            // Ensure IPv4 has 4 octets (avoid shorthand like "10.1" which IPAddress.TryParse accepts)
+            if (parsed.AddressFamily == AddressFamily.InterNetwork && trimmed.Split('.').Length != 4)
+                return false;
+
+            return true;
+        }
+
         public static bool IsAdministrator()
         {
             using (var identity = WindowsIdentity.GetCurrent())

@@ -1,5 +1,5 @@
 {
-  "ProductName": "Enterprise Web Suite",
+  "ProductName": "Athar Enterprise Suite",
   "ProductVersion": "1.0.0",
   "DefaultRootFolder": "Athar",
   "IisRootFolderName": "inetpub",
@@ -8,6 +8,7 @@
   "UpgradeFolderName": "UpgradeFiles",
   "AtharAdminPortal": {
     "DisplayName": ".NET Framework 4.8 Web Application",
+    "Version": "1.0.0",
     "SiteName": "AtharAdminPortalWebSite",
     "AppPoolName": "AtharAdminPortalPool",
     "SubFolder": "AtharAdminPortal",
@@ -18,6 +19,7 @@
   },
   "AtharAPI": {
     "DisplayName": ".NET Core 8 Web Application",
+    "Version": "1.0.0",
     "SiteName": "AtharAPIWebSite",
     "AppPoolName": "AtharAPIPool",
     "SubFolder": "AtharAPI",
@@ -29,6 +31,7 @@
   "WindowsServices": [
     {
       "ServiceName": "AtharBEService",
+      "Version": "1.0.0",
       "DisplayName": "Athar BE Service",
       "Description": "Athar BE Windows Service.",
       "SubFolder": "Services\\AtharBEService",
@@ -39,6 +42,7 @@
     },
     {
       "ServiceName": "AtharCleanupService",
+      "Version": "1.0.0",
       "DisplayName": "Athar Cleanup Service",
       "Description": "Athar Cleanup Windows Service.",
       "SubFolder": "Services\\AtharCleanupService",
@@ -49,12 +53,15 @@
     }
   ],
   "DatabaseScripts": {
+    "Version": "1.0.0",
     "FolderName": "Database",
+    "TrackMigrationsTable": "__SetupWizardMigrations",
     "Scripts": [ "init.sql" ],
     "CreateDatabaseIfMissing": true
   },
   "Prerequisites": {
     "FolderName": "Prerequisites",
+    "DotNetCoreMinVersion": "8.0.0",
     "DotNet48Installer": "ndp48-x86-x64-allos-enu.exe",
     "UrlRewriteInstaller": "rewrite_amd64_en-US.msi",
     "DotNet8HostingBundleInstaller": "dotnet-hosting-8.0-win.exe"
@@ -67,5 +74,5 @@
     "UseWindowsAuth": false,
     "TrustServerCertificate": true
   },
-  "SelfSignedCertFriendlyName": "EnterpriseWebSuite Self-Signed SSL"
+  "SelfSignedCertFriendlyName": "Athar Enterprise Suite Self-Signed SSL"
 }

@@ -11,6 +11,20 @@ using SetupWizard.Models;
 
 namespace SetupWizard.Services
 {
+    public class MachineKeyData
+    {
+        public string ValidationKey { get; set; }
+        public string DecryptionKey { get; set; }
+        public string Validation { get; set; } = "HMACSHA256";
+        public string Decryption { get; set; } = "AES";
+
+        public bool IsValid =>
+            !string.IsNullOrWhiteSpace(ValidationKey) &&
+            !string.IsNullOrWhiteSpace(DecryptionKey) &&
+            ValidationKey.IndexOf("AutoGenerate", StringComparison.OrdinalIgnoreCase) < 0 &&
+            DecryptionKey.IndexOf("AutoGenerate", StringComparison.OrdinalIgnoreCase) < 0;
+    }
+
     public class ConfigUpdater
     {
         public static Dictionary<string, string> BuildTokenMap(InstallState state)
@@ -30,7 +44,16 @@ namespace SetupWizard.Services
                 ["TO_BE_REPLACED_LOGS_PATH"] = state.LogsFolderPath ?? string.Empty,
                 ["TO_BE_REPLACED_UPGRADE_PATH"] = state.UpgradeFolderPath ?? string.Empty,
                 ["TO_BE_REPLACED_AtharAdminPortal_PORT"] = state.Config.AtharAdminPortal.Port.ToString(),
-                ["TO_BE_REPLACED_AtharAPI_PORT"] = state.Config.AtharAPI.Port.ToString()
+                ["TO_BE_REPLACED_AtharAPI_PORT"] = state.Config.AtharAPI.Port.ToString(),
+                ["TO_BE_REPLACED_API_FQDN"] = state.ApiFqdn ?? string.Empty,
+                ["TO_BE_REPLACED_BE_FQDN"] = state.BeFqdn ?? string.Empty,
+                ["TO_BE_REPLACED_OTHER_SERVER_IP"] = state.IsTwoServerDeployment ? (state.OtherServerIp ?? string.Empty) : string.Empty,
+                ["TO_BE_REPLACED_API_URL"] = !string.IsNullOrWhiteSpace(state.ApiFqdn)
+                    ? $"https://{state.ApiFqdn}:{state.Config.AtharAPI.Port}"
+                    : string.Empty,
+                ["TO_BE_REPLACED_BE_URL"] = !string.IsNullOrWhiteSpace(state.BeFqdn)
+                    ? $"https://{state.BeFqdn}:{state.Config.AtharAdminPortal.Port}"
+                    : string.Empty
             };
         }
 
@@ -206,7 +229,9 @@ namespace SetupWizard.Services
         /// </summary>
         public (string ValidationKey, string DecryptionKey) EnsureStaticMachineKey(
             string webConfigPath,
-            Action<string> log = null)
+            Action<string> log = null,
+            bool preserveExisting = false,
+            MachineKeyData overrideKey = null)
         {
             if (!File.Exists(webConfigPath))
             {
@@ -214,9 +239,6 @@ namespace SetupWizard.Services
             }
 
             CreateBackup(webConfigPath);
-
-            string validationKey = GenerateHexKey(64); // 128 hex chars (512-bit for HMACSHA256)
-            string decryptionKey = GenerateHexKey(32); // 64 hex chars (256-bit for AES)
 
             var doc = XDocument.Load(webConfigPath, LoadOptions.PreserveWhitespace);
             var root = doc.Root ?? throw new InvalidOperationException("Invalid XML config: missing root element.");
@@ -229,6 +251,48 @@ namespace SetupWizard.Services
             }
 
             var machineKey = systemWeb.Element("machineKey");
+
+            // 1. If user explicitly imported a shared Web Farm machine key, apply it directly
+            if (overrideKey != null && overrideKey.IsValid)
+            {
+                if (machineKey == null)
+                {
+                    machineKey = new XElement("machineKey");
+                    systemWeb.Add(machineKey);
+                }
+
+                string valAlg = string.IsNullOrWhiteSpace(overrideKey.Validation) ? "HMACSHA256" : overrideKey.Validation;
+                string decAlg = string.IsNullOrWhiteSpace(overrideKey.Decryption) ? "AES" : overrideKey.Decryption;
+
+                machineKey.SetAttributeValue("validationKey", overrideKey.ValidationKey.Trim());
+                machineKey.SetAttributeValue("decryptionKey", overrideKey.DecryptionKey.Trim());
+                machineKey.SetAttributeValue("validation", valAlg);
+                machineKey.SetAttributeValue("decryption", decAlg);
+
+                doc.Save(webConfigPath);
+                log?.Invoke($"Applied imported shared <machineKey> ({decAlg} / {valAlg}) in {webConfigPath}.");
+                return (overrideKey.ValidationKey.Trim(), overrideKey.DecryptionKey.Trim());
+            }
+
+            // 2. Preserve existing static key on Update if requested
+            if (preserveExisting && machineKey != null)
+            {
+                string existingVal = (string)machineKey.Attribute("validationKey");
+                string existingDec = (string)machineKey.Attribute("decryptionKey");
+                if (!string.IsNullOrWhiteSpace(existingVal) &&
+                    !string.IsNullOrWhiteSpace(existingDec) &&
+                    existingVal.IndexOf("AutoGenerate", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    existingDec.IndexOf("AutoGenerate", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    log?.Invoke($"Preserved existing static <machineKey> in {webConfigPath}.");
+                    return (existingVal, existingDec);
+                }
+            }
+
+            // 3. Generate a new cryptographically secure static machine key
+            string validationKey = GenerateHexKey(64); // 128 hex chars (512-bit for HMACSHA256)
+            string decryptionKey = GenerateHexKey(32); // 64 hex chars (256-bit for AES)
+
             if (machineKey == null)
             {
                 machineKey = new XElement("machineKey");
@@ -244,6 +308,79 @@ namespace SetupWizard.Services
             log?.Invoke($"Configured static <machineKey> (AES / HMACSHA256) in {webConfigPath}.");
 
             return (validationKey, decryptionKey);
+        }
+
+        public static MachineKeyData GenerateStaticMachineKey()
+        {
+            return new MachineKeyData
+            {
+                ValidationKey = GenerateHexKey(64),
+                DecryptionKey = GenerateHexKey(32),
+                Validation = "HMACSHA256",
+                Decryption = "AES"
+            };
+        }
+
+        public static void ExportMachineKeyToFile(string filePath, MachineKeyData key)
+        {
+            if (key == null || !key.IsValid)
+                throw new ArgumentException("Machine key data is missing or invalid.");
+
+            string ext = Path.GetExtension(filePath) ?? string.Empty;
+            if (ext.Equals(".xml", StringComparison.OrdinalIgnoreCase) || ext.Equals(".config", StringComparison.OrdinalIgnoreCase))
+            {
+                var doc = new XDocument(
+                    new XElement("machineKey",
+                        new XAttribute("validationKey", key.ValidationKey),
+                        new XAttribute("decryptionKey", key.DecryptionKey),
+                        new XAttribute("validation", string.IsNullOrWhiteSpace(key.Validation) ? "HMACSHA256" : key.Validation),
+                        new XAttribute("decryption", string.IsNullOrWhiteSpace(key.Decryption) ? "AES" : key.Decryption)));
+                doc.Save(filePath);
+            }
+            else
+            {
+                File.WriteAllText(filePath, JsonConvert.SerializeObject(key, Formatting.Indented));
+            }
+        }
+
+        public static MachineKeyData ImportMachineKeyFromFile(string filePath)
+        {
+            if (!File.Exists(filePath))
+                throw new FileNotFoundException($"Machine key file not found: {filePath}");
+
+            string raw = File.ReadAllText(filePath).Trim();
+            if (string.IsNullOrWhiteSpace(raw))
+                throw new InvalidDataException("Machine key file is empty.");
+
+            MachineKeyData result;
+            if (raw.StartsWith("<", StringComparison.Ordinal))
+            {
+                // Supports standalone <machineKey .../> XML OR an existing server's web.config!
+                var doc = XDocument.Parse(raw);
+                var mk = doc.Root?.Name.LocalName == "machineKey"
+                    ? doc.Root
+                    : doc.Descendants("machineKey").FirstOrDefault();
+
+                if (mk == null)
+                    throw new InvalidDataException("No <machineKey> element was found in the selected XML/config file.");
+
+                result = new MachineKeyData
+                {
+                    ValidationKey = (string)mk.Attribute("validationKey"),
+                    DecryptionKey = (string)mk.Attribute("decryptionKey"),
+                    Validation = (string)mk.Attribute("validation") ?? "HMACSHA256",
+                    Decryption = (string)mk.Attribute("decryption") ?? "AES"
+                };
+            }
+            else
+            {
+                result = JsonConvert.DeserializeObject<MachineKeyData>(raw);
+            }
+
+            if (result == null || !result.IsValid)
+                throw new InvalidDataException("The selected file does not contain a valid static validationKey and decryptionKey.");
+
+            return result;
         }
 
         public static string GenerateHexKey(int byteLength)
@@ -325,6 +462,91 @@ namespace SetupWizard.Services
 
             File.WriteAllText(appSettingsPath, rootObj.ToString(Formatting.Indented));
             log?.Invoke($"Updated {updatedCount} connection string(s) in {appSettingsPath}.");
+        }
+
+        /// <summary>
+        /// Reflects API FQDN, BE FQDN, and optional Two-Server Other Server IP into web.config (&lt;appSettings&gt;)
+        /// or appsettings.json ("Endpoints" section) so they are always available even if no placeholder tokens were present.
+        /// </summary>
+        public void ApplyTopologySettings(
+            string filePath,
+            bool isJson,
+            InstallState state,
+            Action<string> log = null)
+        {
+            if (state == null || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+                return;
+
+            if (string.IsNullOrWhiteSpace(state.ApiFqdn) &&
+                string.IsNullOrWhiteSpace(state.BeFqdn) &&
+                !state.IsTwoServerDeployment)
+            {
+                return;
+            }
+
+            CreateBackup(filePath);
+            string otherIp = state.IsTwoServerDeployment ? (state.OtherServerIp ?? string.Empty).Trim() : string.Empty;
+
+            if (isJson)
+            {
+                var rootObj = JObject.Parse(File.ReadAllText(filePath));
+                var endpoints = rootObj["Endpoints"] as JObject;
+                if (endpoints == null)
+                {
+                    endpoints = new JObject();
+                    rootObj["Endpoints"] = endpoints;
+                }
+
+                if (!string.IsNullOrWhiteSpace(state.ApiFqdn))
+                    endpoints["ApiFqdn"] = state.ApiFqdn.Trim();
+                if (!string.IsNullOrWhiteSpace(state.BeFqdn))
+                    endpoints["BeFqdn"] = state.BeFqdn.Trim();
+
+                endpoints["TwoServerDeployment"] = state.IsTwoServerDeployment;
+                endpoints["OtherServerIp"] = otherIp;
+
+                File.WriteAllText(filePath, rootObj.ToString(Formatting.Indented));
+                log?.Invoke($"Updated Endpoints (ApiFqdn, BeFqdn, OtherServerIp) in {filePath}.");
+            }
+            else
+            {
+                var doc = XDocument.Load(filePath, LoadOptions.PreserveWhitespace);
+                var root = doc.Root ?? throw new InvalidOperationException("Invalid XML config: missing root element.");
+
+                var appSettings = root.Element("appSettings");
+                if (appSettings == null)
+                {
+                    appSettings = new XElement("appSettings");
+                    root.Add(appSettings);
+                }
+
+                if (!string.IsNullOrWhiteSpace(state.ApiFqdn))
+                    UpsertAppSetting(appSettings, "ApiFqdn", state.ApiFqdn.Trim());
+                if (!string.IsNullOrWhiteSpace(state.BeFqdn))
+                    UpsertAppSetting(appSettings, "BeFqdn", state.BeFqdn.Trim());
+                UpsertAppSetting(appSettings, "TwoServerDeployment", state.IsTwoServerDeployment.ToString());
+                UpsertAppSetting(appSettings, "OtherServerIp", otherIp);
+
+                doc.Save(filePath);
+                log?.Invoke($"Updated <appSettings> (ApiFqdn, BeFqdn, OtherServerIp) in {filePath}.");
+            }
+        }
+
+        private static void UpsertAppSetting(XElement appSettings, string key, string value)
+        {
+            var existing = appSettings.Elements("add")
+                .FirstOrDefault(e => string.Equals((string)e.Attribute("key"), key, StringComparison.OrdinalIgnoreCase));
+
+            if (existing != null)
+            {
+                existing.SetAttributeValue("value", value);
+            }
+            else
+            {
+                appSettings.Add(new XElement("add",
+                    new XAttribute("key", key),
+                    new XAttribute("value", value)));
+            }
         }
 
         private static void CreateBackup(string filePath)

@@ -95,6 +95,12 @@ Write-Output ""THUMBPRINT:$($cert.Thumbprint)""
             Action<string> log,
             CancellationToken cancellationToken)
         {
+            if (state.Mode == InstallMode.Update && !state.ShouldDeployPortal && !state.ShouldDeployApi)
+            {
+                log("Neither web application was selected for update. Skipping IIS site reconfiguration.");
+                return;
+            }
+
             // Point IIS folders (wwwroot, logs, temp, history) to the selected drive
             await ConfigureIisFoldersOnDriveAsync(state, log, cancellationToken).ConfigureAwait(false);
 
@@ -114,44 +120,58 @@ Write-Output ""THUMBPRINT:$($cert.Thumbprint)""
             string servicePass = state.HasCustomServiceAccount ? state.ServiceAccountPassword : null;
 
             // Configure .NET Framework 4.8 Website (HTTPS Port 443)
-            await CreateOrUpdateHttpsSiteAsync(
-                siteName: state.AtharAdminPortalSiteName,
-                appPoolName: state.Config.AtharAdminPortal.AppPoolName,
-                managedRuntimeVersion: "v4.0",
-                physicalPath: state.AtharAdminPortalTargetPath,
-                port: state.Config.AtharAdminPortal.Port,
-                certThumbprint: thumbprint,
-                certStoreName: certStore,
-                serviceAccountUser: serviceUser,
-                serviceAccountPassword: servicePass,
-                log: log,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (state.ShouldDeployPortal)
+            {
+                await CreateOrUpdateHttpsSiteAsync(
+                    siteName: state.AtharAdminPortalSiteName,
+                    appPoolName: state.Config.AtharAdminPortal.AppPoolName,
+                    managedRuntimeVersion: "v4.0",
+                    physicalPath: state.AtharAdminPortalTargetPath,
+                    port: state.Config.AtharAdminPortal.Port,
+                    certThumbprint: thumbprint,
+                    certStoreName: certStore,
+                    serviceAccountUser: serviceUser,
+                    serviceAccountPassword: servicePass,
+                    log: log,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
 
-            // Create 'ffimages' virtual directory in .NET Framework 4.8 portal pointing to Logs folder
-            await EnsureVirtualDirectoryAsync(
-                siteName: state.AtharAdminPortalSiteName,
-                virtualDirectoryName: "ffimages",
-                physicalPath: state.LogsFolderPath,
-                log: log,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                // Create 'ffimages' virtual directory in .NET Framework 4.8 portal pointing to Logs folder
+                await EnsureVirtualDirectoryAsync(
+                    siteName: state.AtharAdminPortalSiteName,
+                    virtualDirectoryName: "ffimages",
+                    physicalPath: state.LogsFolderPath,
+                    log: log,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+
+                await EnsureFirewallRuleAsync(state.AtharAdminPortalSiteName, state.Config.AtharAdminPortal.Port, log, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                log("Skipping IIS reconfiguration for AtharAdminPortal (not selected for update).");
+            }
 
             // Configure .NET Core 8 Website (HTTPS Port 440)
-            await CreateOrUpdateHttpsSiteAsync(
-                siteName: state.AtharAPISiteName,
-                appPoolName: state.Config.AtharAPI.AppPoolName,
-                managedRuntimeVersion: "",
-                physicalPath: state.AtharAPITargetPath,
-                port: state.Config.AtharAPI.Port,
-                certThumbprint: thumbprint,
-                certStoreName: certStore,
-                serviceAccountUser: serviceUser,
-                serviceAccountPassword: servicePass,
-                log: log,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (state.ShouldDeployApi)
+            {
+                await CreateOrUpdateHttpsSiteAsync(
+                    siteName: state.AtharAPISiteName,
+                    appPoolName: state.Config.AtharAPI.AppPoolName,
+                    managedRuntimeVersion: "",
+                    physicalPath: state.AtharAPITargetPath,
+                    port: state.Config.AtharAPI.Port,
+                    certThumbprint: thumbprint,
+                    certStoreName: certStore,
+                    serviceAccountUser: serviceUser,
+                    serviceAccountPassword: servicePass,
+                    log: log,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
 
-            // Configure Windows Firewall inbound rules for both HTTPS ports
-            await EnsureFirewallRuleAsync(state.AtharAdminPortalSiteName, state.Config.AtharAdminPortal.Port, log, cancellationToken).ConfigureAwait(false);
-            await EnsureFirewallRuleAsync(state.AtharAPISiteName, state.Config.AtharAPI.Port, log, cancellationToken).ConfigureAwait(false);
+                await EnsureFirewallRuleAsync(state.AtharAPISiteName, state.Config.AtharAPI.Port, log, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                log("Skipping IIS reconfiguration for AtharAPI (not selected for update).");
+            }
         }
 
         public async Task ConfigureIisFoldersOnDriveAsync(
@@ -370,27 +390,85 @@ if (-not $existing) {{
             Action<string> log,
             CancellationToken cancellationToken)
         {
-            string sSite1 = EscapePsSingleQuotes(state.AtharAdminPortalSiteName);
-            string sSite2 = EscapePsSingleQuotes(state.AtharAPISiteName);
-            string sPool1 = EscapePsSingleQuotes(state.Config.AtharAdminPortal.AppPoolName);
-            string sPool2 = EscapePsSingleQuotes(state.Config.AtharAPI.AppPoolName);
+            var sites = new List<string>();
+            var pools = new List<string>();
 
-            log("Stopping existing IIS sites and application pools before updating files...");
+            if (state.ShouldDeployPortal)
+            {
+                sites.Add(EscapePsSingleQuotes(state.AtharAdminPortalSiteName));
+                pools.Add(EscapePsSingleQuotes(state.Config.AtharAdminPortal.AppPoolName));
+            }
+            if (state.ShouldDeployApi)
+            {
+                sites.Add(EscapePsSingleQuotes(state.AtharAPISiteName));
+                pools.Add(EscapePsSingleQuotes(state.Config.AtharAPI.AppPoolName));
+            }
+
+            if (sites.Count == 0 && pools.Count == 0)
+                return;
+
+            string sitesLiteral = string.Join(", ", sites.Select(s => $"'{s}'"));
+            string poolsLiteral = string.Join(", ", pools.Select(p => $"'{p}'"));
+
+            log("Stopping selected IIS sites and application pools before updating files...");
             string psScript = $@"
 Import-Module WebAdministration -ErrorAction SilentlyContinue
-foreach ($site in @('{sSite1}', '{sSite2}')) {{
+foreach ($site in @({sitesLiteral})) {{
     if (-not [string]::IsNullOrWhiteSpace($site) -and (Test-Path ""IIS:\Sites\$site"")) {{
         Stop-Website -Name $site -ErrorAction SilentlyContinue
         Write-Output ""Stopped IIS Website '$site'.""
     }}
 }}
-foreach ($pool in @('{sPool1}', '{sPool2}')) {{
+foreach ($pool in @({poolsLiteral})) {{
     if (-not [string]::IsNullOrWhiteSpace($pool) -and (Test-Path ""IIS:\AppPools\$pool"")) {{
         Stop-WebAppPool -Name $pool -ErrorAction SilentlyContinue
         Write-Output ""Stopped IIS App Pool '$pool'.""
     }}
 }}
 Start-Sleep -Seconds 2
+";
+            await ProcessRunner.RunPowerShellAsync(psScript, log, cancellationToken).ConfigureAwait(false);
+        }
+
+        public async Task StartSitesAndAppPoolsAsync(
+            InstallState state,
+            Action<string> log,
+            CancellationToken cancellationToken)
+        {
+            var sites = new List<string>();
+            var pools = new List<string>();
+
+            if (state.ShouldDeployPortal)
+            {
+                sites.Add(EscapePsSingleQuotes(state.AtharAdminPortalSiteName));
+                pools.Add(EscapePsSingleQuotes(state.Config.AtharAdminPortal.AppPoolName));
+            }
+            if (state.ShouldDeployApi)
+            {
+                sites.Add(EscapePsSingleQuotes(state.AtharAPISiteName));
+                pools.Add(EscapePsSingleQuotes(state.Config.AtharAPI.AppPoolName));
+            }
+
+            if (sites.Count == 0 && pools.Count == 0)
+                return;
+
+            string sitesLiteral = string.Join(", ", sites.Select(s => $"'{s}'"));
+            string poolsLiteral = string.Join(", ", pools.Select(p => $"'{p}'"));
+
+            string psScript = $@"
+Import-Module WebAdministration -ErrorAction SilentlyContinue
+foreach ($pool in @({poolsLiteral})) {{
+    if (-not [string]::IsNullOrWhiteSpace($pool) -and (Test-Path ""IIS:\AppPools\$pool"")) {{
+        Start-WebAppPool -Name $pool -ErrorAction SilentlyContinue
+        Write-Output ""Restarted IIS App Pool '$pool'.""
+    }}
+}}
+foreach ($site in @({sitesLiteral})) {{
+    if (-not [string]::IsNullOrWhiteSpace($site) -and (Test-Path ""IIS:\Sites\$site"")) {{
+        Start-Website -Name $site -ErrorAction SilentlyContinue
+        Write-Output ""Restarted IIS Website '$site'.""
+    }}
+}}
 ";
             await ProcessRunner.RunPowerShellAsync(psScript, log, cancellationToken).ConfigureAwait(false);
         }

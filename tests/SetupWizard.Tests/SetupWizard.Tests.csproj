@@ -13,5 +13,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\SetupWizard\SetupWizard.csproj" />
+    <ProjectReference Include="..\..\src\SetupBootstrapper\SetupBootstrapper.csproj" />
   </ItemGroup>
 </Project>

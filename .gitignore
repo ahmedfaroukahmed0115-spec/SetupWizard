@@ -18,6 +18,9 @@ src/SetupWizard/Prerequisites/*.exe
 src/SetupWizard/Prerequisites/*.msi
 src/SetupWizard/Prerequisites/*.msu
 
+# Packaged single-file installer outputs
+dist/
+
 # OS files
 Thumbs.db
 .DS_Store

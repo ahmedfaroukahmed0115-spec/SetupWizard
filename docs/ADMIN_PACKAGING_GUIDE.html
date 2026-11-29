@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>SetupWizard — Admin &amp; Release Packaging Guide</title>
+<style>
+  @page {
+    size: A4;
+    margin: 16mm 15mm 18mm 15mm;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+    color: #1e1b4b;
+    line-height: 1.5;
+    font-size: 10.5pt;
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+  }
+  .cover {
+    page-break-after: always;
+    min-height: 255mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: linear-gradient(155deg, #1e1038 0%, #4c1d95 52%, #7c3aed 100%);
+    color: #ffffff;
+    border-radius: 10px;
+    padding: 44px 40px;
+  }
+  .cover-badge {
+    display: inline-block;
+    background: rgba(255,255,255,0.16);
+    border: 1px solid rgba(255,255,255,0.32);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 9.5pt;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+  .cover h1 {
+    font-size: 32pt;
+    line-height: 1.15;
+    margin: 20px 0 12px 0;
+    font-weight: 700;
+  }
+  .cover .subtitle {
+    font-size: 13pt;
+    color: #e9d5ff;
+    max-width: 530px;
+    margin-bottom: 28px;
+  }
+  .cover-diagram {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 10px;
+    padding: 18px;
+    margin: 16px 0;
+  }
+  .cover-meta {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    border-top: 1px solid rgba(255,255,255,0.25);
+    padding-top: 18px;
+    font-size: 9.5pt;
+  }
+  .cover-meta div span {
+    display: block;
+    color: #d8b4fe;
+    font-size: 8.5pt;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  h2 {
+    color: #4c1d95;
+    font-size: 16pt;
+    border-bottom: 2px solid #7c3aed;
+    padding-bottom: 5px;
+    margin-top: 20px;
+    margin-bottom: 12px;
+    page-break-after: avoid;
+  }
+  h3 {
+    color: #5b21b6;
+    font-size: 12pt;
+    margin-top: 15px;
+    margin-bottom: 6px;
+    page-break-after: avoid;
+  }
+  p { margin: 6px 0 10px 0; }
+  ul, ol { margin: 6px 0 12px 0; padding-left: 22px; }
+  li { margin-bottom: 4px; }
+
+  .page-break { page-break-before: always; }
+  .avoid-break { page-break-inside: avoid; }
+
+  .callout {
+    border-left: 4px solid #7c3aed;
+    background: #f5f3ff;
+    padding: 10px 14px;
+    border-radius: 0 6px 6px 0;
+    margin: 10px 0 14px 0;
+    font-size: 9.8pt;
+    page-break-inside: avoid;
+  }
+  .callout.warn {
+    border-left-color: #d97706;
+    background: #fffbeb;
+  }
+  .callout.success {
+    border-left-color: #16a34a;
+    background: #f0fdf4;
+  }
+  .callout strong { color: #2e1065; }
+
+  pre {
+    background: #1e1038;
+    color: #f3e8ff;
+    padding: 10px 14px;
+    border-radius: 6px;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 8.6pt;
+    line-height: 1.45;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 8px 0 12px 0;
+    page-break-inside: avoid;
+  }
+  code {
+    background: #f3e8ff;
+    color: #5b21b6;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: Consolas, monospace;
+    font-size: 9.1pt;
+  }
+  pre code { background: transparent; color: inherit; padding: 0; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0 14px 0;
+    font-size: 9.3pt;
+    page-break-inside: avoid;
+  }
+  th {
+    background: #4c1d95;
+    color: #ffffff;
+    text-align: left;
+    padding: 7px 10px;
+    font-weight: 600;
+  }
+  td {
+    border: 1px solid #d8b4fe;
+    padding: 6px 10px;
+    vertical-align: top;
+  }
+  tr:nth-child(even) td { background: #faf5ff; }
+
+  .toc-box {
+    background: #faf5ff;
+    border: 1px solid #d8b4fe;
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin-bottom: 16px;
+  }
+  .toc-box ol { margin: 4px 0 0 0; }
+  .toc-box li { font-weight: 600; color: #4c1d95; margin-bottom: 5px; }
+
+  .card {
+    border: 1px solid #c4b5fd;
+    border-radius: 8px;
+    overflow: hidden;
+    margin: 10px 0 14px 0;
+    background: #ffffff;
+    page-break-inside: avoid;
+  }
+  .card-header {
+    background: #ede9fe;
+    color: #4c1d95;
+    padding: 7px 12px;
+    font-weight: 700;
+    font-size: 9.6pt;
+    border-bottom: 1px solid #c4b5fd;
+  }
+  .card-body {
+    padding: 10px 14px;
+    font-size: 9.2pt;
+  }
+  .scenario-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin: 10px 0 14px 0;
+    page-break-inside: avoid;
+  }
+  .scenario-box {
+    border: 1px solid #c4b5fd;
+    border-top: 4px solid #7c3aed;
+    border-radius: 6px;
+    padding: 10px 12px;
+    background: #faf5ff;
+    font-size: 9.1pt;
+  }
+  .scenario-box h4 {
+    margin: 0 0 6px 0;
+    color: #4c1d95;
+    font-size: 10pt;
+  }
+  .pill {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 4px;
+    font-size: 8pt;
+    font-weight: 700;
+    background: #ede9fe;
+    color: #5b21b6;
+  }
+  .checklist li {
+    list-style: none;
+    margin-left: -18px;
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== COVER PAGE ==================== -->
+<div class="cover">
+  <div>
+    <span class="cover-badge">Admin &amp; Release Engineering Manual</span>
+    <h1>SetupWizard<br/>Admin Packaging Guide</h1>
+    <p class="subtitle">
+      Complete technical handbook for building SetupWizard, assembling offline deployment bundles,
+      configuring placeholder tokens &amp; semantic versioning, and shipping zero-recompile incremental updates.
+    </p>
+
+    <div class="cover-diagram">
+      <svg viewBox="0 0 680 190" width="100%" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#d8b4fe"/>
+          </marker>
+        </defs>
+        <!-- Step 1 -->
+        <rect x="8" y="16" width="150" height="62" rx="8" fill="#3b0764" stroke="#c084fc" stroke-width="1.5"/>
+        <text x="83" y="40" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1. Build &amp; Test</text>
+        <text x="83" y="58" text-anchor="middle" fill="#e9d5ff" font-size="9">dotnet test -c Release</text>
+
+        <line x1="158" y1="47" x2="188" y2="47" stroke="#d8b4fe" stroke-width="2" marker-end="url(#arr)"/>
+
+        <!-- Step 2 -->
+        <rect x="192" y="16" width="150" height="62" rx="8" fill="#3b0764" stroke="#c084fc" stroke-width="1.5"/>
+        <text x="267" y="40" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2. Stage Payloads</text>
+        <text x="267" y="58" text-anchor="middle" fill="#e9d5ff" font-size="9">Apps • Services • SQL</text>
+
+        <line x1="342" y1="47" x2="372" y2="47" stroke="#d8b4fe" stroke-width="2" marker-end="url(#arr)"/>
+
+        <!-- Step 3 -->
+        <rect x="376" y="16" width="150" height="62" rx="8" fill="#3b0764" stroke="#c084fc" stroke-width="1.5"/>
+        <text x="451" y="40" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">3. Bump Versions</text>
+        <text x="451" y="58" text-anchor="middle" fill="#e9d5ff" font-size="9">installer.config.json</text>
+
+        <line x1="526" y1="47" x2="556" y2="47" stroke="#d8b4fe" stroke-width="2" marker-end="url(#arr)"/>
+
+        <!-- Step 4 -->
+        <rect x="560" y="16" width="112" height="62" rx="8" fill="#5b21b6" stroke="#f0abfc" stroke-width="1.5"/>
+        <text x="616" y="40" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">4. Ship!</text>
+        <text x="616" y="58" text-anchor="middle" fill="#fae8ff" font-size="9">Zero Recompile</text>
+
+        <!-- Bottom Offline Bundle Diagram -->
+        <rect x="8" y="104" width="210" height="70" rx="7" fill="rgba(255,255,255,0.09)" stroke="#c4b5fd" stroke-width="1"/>
+        <text x="113" y="126" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700">Prerequisites\</text>
+        <text x="113" y="143" text-anchor="middle" fill="#e9d5ff" font-size="8.8">rewrite_amd64_en-US.msi</text>
+        <text x="113" y="158" text-anchor="middle" fill="#e9d5ff" font-size="8.8">dotnet-hosting-X.Y-win.exe</text>
+
+        <rect x="234" y="104" width="212" height="70" rx="7" fill="rgba(255,255,255,0.09)" stroke="#c4b5fd" stroke-width="1"/>
+        <text x="340" y="126" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700">Payloads\</text>
+        <text x="340" y="143" text-anchor="middle" fill="#e9d5ff" font-size="8.8">AtharAdminPortal • AtharAPI</text>
+        <text x="340" y="158" text-anchor="middle" fill="#e9d5ff" font-size="8.8">AtharBEService • AtharCleanupService</text>
+
+        <rect x="462" y="104" width="210" height="70" rx="7" fill="rgba(255,255,255,0.09)" stroke="#c4b5fd" stroke-width="1"/>
+        <text x="567" y="126" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700">Payloads\Database\</text>
+        <text x="567" y="143" text-anchor="middle" fill="#e9d5ff" font-size="8.8">V1.0.0__init.sql • V1.1.0__*.sql</text>
+        <text x="567" y="158" text-anchor="middle" fill="#e9d5ff" font-size="8.8">Tracked in __SetupWizardMigrations</text>
+      </svg>
+    </div>
+  </div>
+
+  <div class="cover-meta">
+    <div><span>Framework</span>.NET Framework 4.8 (DevExpress 26.1.6)</div>
+    <div><span>Versioning</span>Semantic Per-Component Manifest</div>
+    <div><span>Audience</span>Release Engineers &amp; Build Admins</div>
+  </div>
+</div>
+
+<!-- ==================== TOC & SECTION 1 ==================== -->
+<div class="toc-box">
+  <strong style="font-size:11pt; color:#4c1d95;">Table of Contents</strong>
+  <ol>
+    <li>Build Machine Requirements &amp; Compilation</li>
+    <li>Offline Release Bundle Layout (Payloads &amp; Prerequisites)</li>
+    <li>Preparing App &amp; Service Configs (Placeholder Tokens &amp; MachineKey)</li>
+    <li>Configuring <code>installer.config.json</code> &amp; Semantic Versioning</li>
+    <li>Zero-Recompile Incremental Update Playbook</li>
+    <li>Pre-Release Verification Checklist</li>
+  </ol>
+</div>
+
+<h2>1. Build Machine Requirements &amp; Compilation</h2>
+<p>Install the following tools on the build server or developer workstation used to compile <code>SetupWizard.exe</code>:</p>
+<table>
+  <tr><th style="width:28%">Tool / Dependency</th><th>Requirement</th></tr>
+  <tr><td><strong>Operating System</strong></td><td>64-bit Windows 10 / 11 or Windows Server.</td></tr>
+  <tr><td><strong>.NET SDK &amp; Targeting Pack</strong></td><td>.NET SDK (for <code>dotnet build</code> / <code>dotnet test</code>) + <strong>.NET Framework 4.8 Targeting Pack</strong>.</td></tr>
+  <tr><td><strong>UI Library</strong></td><td><strong>DevExpress WinForms v26.1.6</strong> NuGet packages available via NuGet feed or local cache.</td></tr>
+</table>
+
+<p>Build in Release mode and run all 20 automated unit tests:</p>
+<pre>dotnet test SetupApplication.sln -c Release</pre>
+<p>Compiled binaries and dependencies are generated in <code>src\SetupWizard\bin\Release\net48\</code>.</p>
+
+<h2>2. Offline Release Bundle Layout</h2>
+<p>Package the entire output folder (as a ZIP or ISO) with the directory structure below. Each payload inside <code>Payloads\</code> can be either an <strong>unpacked folder</strong> or a <strong>ZIP archive</strong> (e.g., <code>AtharAPI.zip</code>).</p>
+
+<pre>SetupWizard_Release_vX.Y.Z\
+├── SetupWizard.exe                       # Main WinForms installer executable
+├── SetupWizard.exe.config                # .NET 4.8 runtime configuration
+├── installer.config.json                 # Release manifest, ports &amp; component versions
+├── *.dll                                 # DevExpress &amp; Newtonsoft.Json dependencies
+├── Prerequisites\
+│   ├── ndp48-x86-x64-allos-enu.exe       # .NET Framework 4.8 offline installer (optional if pre-installed)
+│   ├── rewrite_amd64_en-US.msi           # IIS URL Rewrite Module 2.1 (x64)
+│   └── dotnet-hosting-8.0-win.exe        # .NET Core Hosting Bundle (or newer e.g. 9.0)
+└── Payloads\
+    ├── AtharAdminPortal\                 # (or AtharAdminPortal.zip) .NET Framework 4.8 Web App
+    │   └── web.config
+    ├── AtharAPI\                         # (or AtharAPI.zip) .NET Core Web App
+    │   └── appsettings.json
+    ├── AtharBEService\                   # (or AtharBEService.zip) .NET 4.8 Windows Service
+    │   ├── AtharBEService.exe
+    │   └── AtharBEService.exe.config
+    ├── AtharCleanupService\              # (or AtharCleanupService.zip) .NET 4.8 Windows Service
+    │   ├── AtharCleanupService.exe
+    │   └── AtharCleanupService.exe.config
+    └── Database\
+        ├── V1.0.0__init.sql              # Initial schema
+        └── V1.1.0__add_audit_table.sql   # Incremental migration (executed alphabetically)</pre>
+
+<div class="callout">
+  <strong>Zero-Recompile Benefit:</strong> Once <code>SetupWizard.exe</code> is built, you never need to recompile it just to ship new app binaries, service binaries, SQL scripts, or a newer <code>.NET Core</code> Hosting Bundle. Simply replace the files in <code>Payloads\</code> / <code>Prerequisites\</code> and update <code>installer.config.json</code>.
+</div>
+
+<!-- ==================== SECTION 3: TOKENS ==================== -->
+<div class="page-break"></div>
+<h2>3. Preparing App &amp; Service Configs (Placeholder Tokens)</h2>
+<p><code>SetupWizard</code> uses <strong>hybrid configuration patching</strong> (<code>ConfigUpdater.cs</code>). Place any of the supported tokens inside <code>web.config</code>, <code>appsettings.json</code>, <code>*.exe.config</code>, or <code>Payloads\Database\*.sql</code>:</p>
+
+<table>
+  <tr><th style="width:36%">Placeholder Token</th><th>Replaced Value at Install Time</th></tr>
+  <tr><td><code>TO_BE_REPLACED_SERVER</code></td><td>SQL Server hostname or IP address</td></tr>
+  <tr><td><code>TO_BE_REPLACED_PORT</code></td><td>SQL Server TCP port (e.g. <code>1433</code>, <code>62222</code>)</td></tr>
+  <tr><td><code>TO_BE_REPLACED_DB</code></td><td>Target SQL database name</td></tr>
+  <tr><td><code>TO_BE_REPLACED_AUTH</code></td><td><code>Integrated Security=True;</code> or <code>User ID=...;Password=...;</code></td></tr>
+  <tr><td><code>TO_BE_REPLACED_USER</code></td><td>SQL login username (empty for Windows Auth)</td></tr>
+  <tr><td><code>TO_BE_REPLACED_PASSWORD</code></td><td>SQL login password (empty for Windows Auth)</td></tr>
+  <tr><td><code>TO_BE_REPLACED_LOGS_PATH</code></td><td><code>&lt;Drive&gt;\&lt;Root&gt;\Logs</code> (auto-escaped for JSON files)</td></tr>
+  <tr><td><code>TO_BE_REPLACED_UPGRADE_PATH</code></td><td><code>&lt;Drive&gt;\&lt;Root&gt;\UpgradeFiles</code> (auto-escaped for JSON files)</td></tr>
+  <tr><td><code>TO_BE_REPLACED_AtharAdminPortal_PORT</code></td><td>Portal HTTPS port (default <code>443</code>)</td></tr>
+  <tr><td><code>TO_BE_REPLACED_AtharAPI_PORT</code></td><td>API HTTPS port (default <code>440</code>)</td></tr>
+</table>
+
+<div class="card">
+  <div class="card-header">Automatic Fallbacks &amp; Security Features</div>
+  <div class="card-body">
+    <ul style="margin:0;">
+      <li><strong>Structured Fallback:</strong> If a config file does not contain DB tokens, SetupWizard automatically updates matching <code>&lt;connectionStrings&gt;</code> (XML) or <code>"ConnectionStrings"</code> (JSON) entries defined in <code>ConnectionStringNames</code>.</li>
+      <li><strong>Automatic Static <code>&lt;machineKey&gt;</code>:</strong> For <code>AtharAdminPortal\web.config</code>, SetupWizard generates a cryptographically random 512-bit <code>HMACSHA256</code> / 256-bit <code>AES</code> <code>&lt;machineKey&gt;</code> on fresh install, and <strong>preserves</strong> the existing key during updates.</li>
+      <li><strong>Backup Copies:</strong> Every patched config file automatically keeps a <code>.bak</code> original copy alongside it.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ==================== SECTION 4: INSTALLER.CONFIG.JSON ==================== -->
+<h2>4. Configuring <code>installer.config.json</code> &amp; Semantic Versioning</h2>
+<p>Maintain <strong>Semantic Versioning</strong> (<code>Major.Minor.Patch</code>) for both <code>ProductVersion</code> and each individual component. SetupWizard compares these versions against the target server's receipt (<code>HKLM\SOFTWARE\SetupWizard\&lt;ProductName&gt;\ComponentVersions</code> and <code>&lt;Root&gt;\installed_manifest.json</code>).</p>
+
+<pre>{
+  "ProductName": "Athar Enterprise Suite",
+  "ProductVersion": "1.1.0",
+  "DefaultRootFolder": "EnterpriseWebSuite",
+  "IisRootFolderName": "inetpub",
+  "IisWwwRootFolderName": "wwwroot",
+  "LogsFolderName": "Logs",
+  "UpgradeFolderName": "UpgradeFiles",
+  "AtharAdminPortal": {
+    "Version": "1.0.0",
+    "SiteName": "AtharAdminPortalWebSite",
+    "AppPoolName": "AtharAdminPortalPool",
+    "SubFolder": "AtharAdminPortal",
+    "PayloadName": "AtharAdminPortal",
+    "Port": 443,
+    "UseHttps": true,
+    "ConnectionStringNames": [ "DefaultConnection" ]
+  },
+  "AtharAPI": {
+    "Version": "1.1.0",
+    "SiteName": "AtharAPIWebSite",
+    "AppPoolName": "AtharAPIPool",
+    "SubFolder": "AtharAPI",
+    "PayloadName": "AtharAPI",
+    "Port": 440,
+    "UseHttps": true,
+    "ConnectionStringNames": [ "DefaultConnection" ]
+  },
+  "WindowsServices": [
+    { "ServiceName": "AtharBEService", "Version": "1.0.0", "SubFolder": "Services\\AtharBEService",
+      "PayloadName": "AtharBEService", "ExecutableName": "AtharBEService.exe", "StartAfterInstall": false },
+    { "ServiceName": "AtharCleanupService", "Version": "1.0.0", "SubFolder": "Services\\AtharCleanupService",
+      "PayloadName": "AtharCleanupService", "ExecutableName": "AtharCleanupService.exe", "StartAfterInstall": false }
+  ],
+  "DatabaseScripts": {
+    "Version": "1.1.0",
+    "FolderName": "Database",
+    "TrackMigrationsTable": "__SetupWizardMigrations",
+    "Scripts": [],
+    "CreateDatabaseIfMissing": true
+  },
+  "Prerequisites": {
+    "FolderName": "Prerequisites",
+    "DotNetCoreMinVersion": "8.0.0",
+    "DotNet48Installer": "ndp48-x86-x64-allos-enu.exe",
+    "UrlRewriteInstaller": "rewrite_amd64_en-US.msi",
+    "DotNet8HostingBundleInstaller": "dotnet-hosting-8.0-win.exe"
+  }
+}</pre>
+
+<!-- ==================== SECTION 5: INCREMENTAL UPDATES ==================== -->
+<div class="page-break"></div>
+<h2>5. Zero-Recompile Incremental Update Playbook</h2>
+<p>When releasing a new version of <strong>all components or just one</strong>, follow the matching scenario below:</p>
+
+<div class="scenario-grid">
+  <div class="scenario-box">
+    <h4>Scenario A — Update One Web App</h4>
+    <p><span class="pill">e.g. AtharAPI 1.0.0 → 1.1.0</span></p>
+    <ol style="margin:4px 0 0 0; padding-left:18px;">
+      <li>Replace <code>Payloads\AtharAPI\</code> (or <code>.zip</code>).</li>
+      <li>Bump <code>AtharAPI.Version</code> and <code>ProductVersion</code> in <code>installer.config.json</code>.</li>
+      <li>On target servers, SetupWizard auto-checks <strong>only</strong> <code>AtharAPI</code>, backs up v1.0.0, and updates it without touching Portal or Services.</li>
+    </ol>
+  </div>
+
+  <div class="scenario-box">
+    <h4>Scenario B — Update a Windows Service</h4>
+    <p><span class="pill">e.g. AtharBEService 1.0.0 → 1.0.1</span></p>
+    <ol style="margin:4px 0 0 0; padding-left:18px;">
+      <li>Replace <code>Payloads\AtharBEService\</code> with the new service binaries.</li>
+      <li>Bump that service's <code>Version</code> and <code>ProductVersion</code> in <code>installer.config.json</code>.</li>
+      <li>SetupWizard stops only that service, backs it up, deploys, patches <code>.exe.config</code>, and re-registers it.</li>
+    </ol>
+  </div>
+
+  <div class="scenario-box">
+    <h4>Scenario C — Add Database Migration</h4>
+    <p><span class="pill">e.g. Database 1.0.0 → 1.1.0</span></p>
+    <ol style="margin:4px 0 0 0; padding-left:18px;">
+      <li>Add a version-prefixed SQL file in <code>Payloads\Database\</code> (e.g. <code>V1.1.0__add_indexes.sql</code>).</li>
+      <li>Keep <code>"Scripts": []</code> for automatic alphabetical discovery, and bump <code>DatabaseScripts.Version</code>.</li>
+      <li>Previously executed scripts in <code>dbo.__SetupWizardMigrations</code> are automatically skipped.</li>
+    </ol>
+  </div>
+
+  <div class="scenario-box">
+    <h4>Scenario D — Upgrade .NET Core Runtime</h4>
+    <p><span class="pill">e.g. .NET 8.0 → .NET 9.0</span></p>
+    <ol style="margin:4px 0 0 0; padding-left:18px;">
+      <li>Place <code>dotnet-hosting-9.0.0-win.exe</code> into <code>Prerequisites\</code>.</li>
+      <li>Update <code>DotNetCoreMinVersion</code> to <code>"9.0.0"</code> and <code>DotNet8HostingBundleInstaller</code> to <code>"dotnet-hosting-9.0.0-win.exe"</code>.</li>
+      <li>SetupWizard detects the older runtime, installs the new bundle silently, and restarts IIS (<code>WAS</code>/<code>W3SVC</code>).</li>
+    </ol>
+  </div>
+</div>
+
+<div class="callout warn">
+  <strong>SQL Migration Naming Best Practice:</strong> Always prefix SQL migration files with sortable version numbers (<code>V1.0.0__init.sql</code>, <code>V1.1.0__schema_update.sql</code>, <code>V1.2.0__seed_data.sql</code>) and never modify an already-shipped script—always add a new script for subsequent changes.
+</div>
+
+<h2>6. Pre-Release QA Checklist</h2>
+<div class="card">
+  <div class="card-header">Verify Before Shipping Any Release Bundle</div>
+  <div class="card-body">
+    <ul class="checklist" style="margin:0;">
+      <li>☐ Run <code>dotnet test SetupApplication.sln -c Release</code> — confirm all unit tests pass (<strong>20/20</strong>).</li>
+      <li>☐ Verify all required folders/zips exist in <code>Payloads\</code> (<code>AtharAdminPortal</code>, <code>AtharAPI</code>, <code>AtharBEService</code>, <code>AtharCleanupService</code>, <code>Database\*.sql</code>).</li>
+      <li>☐ Verify offline installers exist in <code>Prerequisites\</code> and match exact filenames in <code>installer.config.json</code>.</li>
+      <li>☐ Confirm <code>ProductVersion</code> and every changed component's <code>Version</code> were incremented in <code>installer.config.json</code>.</li>
+      <li>☐ Validate <code>installer.config.json</code> is valid JSON (no trailing commas or syntax errors).</li>
+      <li>☐ Test both a <strong>Fresh Install</strong> and an <strong>Incremental Update</strong> on a clean staging VM and inspect <code>SetupLogs\setup_*_SUCCESS.log</code>.</li>
+      <li>☐ Confirm <code>&lt;Drive&gt;\&lt;Root&gt;\installed_manifest.json</code> reflects the new component versions after update.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="callout success">
+  <strong>Related Documentation:</strong> Ship <code>docs\USER_DEPLOYMENT_GUIDE.pdf</code> alongside the release bundle for deployment engineers running <code>SetupWizard.exe</code> on target servers.
+</div>
+
+</body>
+</html>

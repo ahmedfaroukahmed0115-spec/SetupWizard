@@ -15,6 +15,20 @@ namespace SetupWizard.Models
         public ExistingInstallationInfo ExistingInstallation { get; set; }
         public bool RemoveDataFoldersOnUninstall { get; set; } = false;
 
+        // Selective Update Flags (all true on FreshInstall; user-selectable on Update)
+        public bool UpdatePortal { get; set; } = true;
+        public bool UpdateApi { get; set; } = true;
+        public bool UpdateDatabase { get; set; } = true;
+        public bool UpdateDotNetCore { get; set; } = true;
+        public HashSet<string> SelectedServicesToUpdate { get; set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        public bool ShouldDeployPortal => Mode != InstallMode.Update || UpdatePortal;
+        public bool ShouldDeployApi => Mode != InstallMode.Update || UpdateApi;
+        public bool ShouldRunDatabaseUpdate => Mode != InstallMode.Update || UpdateDatabase;
+        public bool ShouldUpdateDotNetCore => Mode != InstallMode.Update || UpdateDotNetCore;
+        public bool ShouldDeployService(string serviceName) =>
+            Mode != InstallMode.Update || SelectedServicesToUpdate.Contains(serviceName);
+
         // Pre-flight & Prerequisites
         public bool PreFlightPassed { get; set; }
         public bool NeedsIis { get; set; }
@@ -24,7 +38,7 @@ namespace SetupWizard.Models
 
         // Drive & Target Folders
         public string SelectedDrive { get; set; } = "C:\\";
-        public string RootFolderName { get; set; } = "EnterpriseWebSuite";
+        public string RootFolderName { get; set; } = "AtharEnterpriseSuite";
         public string AtharAdminPortalSiteName { get; set; } = "AtharAdminPortalWebSite";
         public string AtharAPISiteName { get; set; } = "AtharAPIWebSite";
 
@@ -60,6 +74,16 @@ namespace SetupWizard.Models
         public string SelectedCertThumbprint { get; set; } = string.Empty;
         public string SelectedCertStoreName { get; set; } = "My";
         public string ResolvedCertThumbprint { get; set; } = string.Empty;
+
+        // Web Farm / Load Balancer Machine Key (.NET 4.8 Portal)
+        public MachineKeyData ImportedMachineKey { get; set; }
+        public MachineKeyData AppliedMachineKey { get; set; }
+
+        // Network Endpoints & Two-Server Topology (reflected in web.config & appsettings.json)
+        public string ApiFqdn { get; set; } = string.Empty;
+        public string BeFqdn { get; set; } = string.Empty;
+        public bool IsTwoServerDeployment { get; set; } = false;
+        public string OtherServerIp { get; set; } = string.Empty;
 
         // Execution Output
         public bool InstallationSucceeded { get; set; }
@@ -101,6 +125,13 @@ namespace SetupWizard.Models
             if (!string.IsNullOrWhiteSpace(info.DbName))
                 DbName = info.DbName;
             DbUseWindowsAuth = info.DbUseWindowsAuth;
+            if (!string.IsNullOrWhiteSpace(info.ApiFqdn))
+                ApiFqdn = info.ApiFqdn;
+            if (!string.IsNullOrWhiteSpace(info.BeFqdn))
+                BeFqdn = info.BeFqdn;
+            IsTwoServerDeployment = info.IsTwoServerDeployment;
+            if (!string.IsNullOrWhiteSpace(info.OtherServerIp))
+                OtherServerIp = info.OtherServerIp;
         }
     }
 

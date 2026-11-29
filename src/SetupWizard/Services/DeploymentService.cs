@@ -42,6 +42,64 @@ namespace SetupWizard.Services
             log($"Payload '{payloadName}' deployed to {targetDirectory}.");
         }
 
+        /// <summary>
+        /// Creates a timestamped backup copy of an existing component folder inside
+        /// &lt;UpgradeFiles&gt;\Backups\&lt;componentName&gt;_v&lt;oldVersion&gt;_&lt;timestamp&gt;\ before an update overwrites it.
+        /// </summary>
+        public async Task<string> BackupDirectoryAsync(
+            string sourceDir,
+            string upgradeFilesRoot,
+            string componentName,
+            string oldVersion,
+            Action<string> log,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(sourceDir) || !Directory.Exists(sourceDir))
+                return null;
+
+            string safeVer = string.IsNullOrWhiteSpace(oldVersion) ? "unknown" : oldVersion.Trim();
+            string backupFolderName = $"{componentName}_v{safeVer}_{DateTime.Now:yyyyMMdd_HHmmss}";
+            string backupDest = Path.Combine(upgradeFilesRoot, "Backups", backupFolderName);
+
+            log($"Backing up existing '{componentName}' (v{safeVer}) to {backupDest}...");
+            await Task.Run(() => CopyDirectoryRecursive(sourceDir, backupDest, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+
+            return backupDest;
+        }
+
+        /// <summary>
+        /// Restores a previously backed-up component directory back to its target location during rollback.
+        /// </summary>
+        public async Task RestoreBackupAsync(
+            string backupDir,
+            string targetDir,
+            Action<string> log,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(backupDir) || !Directory.Exists(backupDir))
+                return;
+
+            log($"Restoring backup from {backupDir} -> {targetDir}...");
+            await Task.Run(() =>
+            {
+                if (Directory.Exists(targetDir))
+                {
+                    try
+                    {
+                        Directory.Delete(targetDir, recursive: true);
+                    }
+                    catch
+                    {
+                        // Fall back to overwrite copy if any file handle lingers
+                    }
+                }
+                CopyDirectoryRecursive(backupDir, targetDir, cancellationToken);
+            }, cancellationToken).ConfigureAwait(false);
+
+            log($"Restored {targetDir} from backup.");
+        }
+
         public async Task GrantIisPermissionsAsync(
             string targetDirectory,
             Action<string> log,

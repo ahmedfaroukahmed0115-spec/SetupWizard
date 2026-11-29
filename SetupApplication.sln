@@ -5,6 +5,8 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SetupWizard", "src\SetupWizard\SetupWizard.csproj", "{A8D3C2E1-5B4A-4F6D-9E12-3C7B8A9D0E1F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SetupBootstrapper", "src\SetupBootstrapper\SetupBootstrapper.csproj", "{C1F5E4A3-7D6C-4B8F-9A34-5E9D0C1F2A3B}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SetupWizard.Tests", "tests\SetupWizard.Tests\SetupWizard.Tests.csproj", "{B9E4D3F2-6C5B-4A7E-8F23-4D8C9B0E1F2A}"
 EndProject
 Global
@@ -41,6 +43,18 @@ Global
 		{B9E4D3F2-6C5B-4A7E-8F23-4D8C9B0E1F2A}.Release|x64.Build.0 = Release|Any CPU
 		{B9E4D3F2-6C5B-4A7E-8F23-4D8C9B0E1F2A}.Release|x86.ActiveCfg = Release|Any CPU
 		{B9E4D3F2-6C5B-4A7E-8F23-4D8C9B0E1F2A}.Release|x86.Build.0 = Release|Any CPU
+		{C1F5E4A3-7D6C-4B8F-9A34-5E9D0C1F2A3B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C1F5E4A3-7D6C-4B8F-9A34-5E9D0C1F2A3B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C1F5E4A3-7D6C-4B8F-9A34-5E9D0C1F2A3B}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{C1F5E4A3-7D6C-4B8F-9A34-5E9D0C1F2A3B}.Debug|x64.Build.0 = Debug|Any CPU
+		{C1F5E4A3-7D6C-4B8F-9A34-5E9D0C1F2A3B}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{C1F5E4A3-7D6C-4B8F-9A34-5E9D0C1F2A3B}.Debug|x86.Build.0 = Debug|Any CPU
+		{C1F5E4A3-7D6C-4B8F-9A34-5E9D0C1F2A3B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C1F5E4A3-7D6C-4B8F-9A34-5E9D0C1F2A3B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C1F5E4A3-7D6C-4B8F-9A34-5E9D0C1F2A3B}.Release|x64.ActiveCfg = Release|Any CPU
+		{C1F5E4A3-7D6C-4B8F-9A34-5E9D0C1F2A3B}.Release|x64.Build.0 = Release|Any CPU
+		{C1F5E4A3-7D6C-4B8F-9A34-5E9D0C1F2A3B}.Release|x86.ActiveCfg = Release|Any CPU
+		{C1F5E4A3-7D6C-4B8F-9A34-5E9D0C1F2A3B}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

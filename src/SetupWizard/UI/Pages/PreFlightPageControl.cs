@@ -71,6 +71,12 @@ namespace SetupWizard.UI.Pages
             _spinProbePort.Properties.MinValue = 1;
             _spinProbePort.Properties.MaxValue = 65535;
             _spinProbePort.Properties.IsFloatValue = false;
+            _spinProbePort.Properties.Mask.EditMask = "d";
+            _spinProbePort.Properties.Mask.UseMaskAsDisplayFormat = true;
+            _spinProbePort.Properties.DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
+            _spinProbePort.Properties.DisplayFormat.FormatString = "D";
+            _spinProbePort.Properties.EditFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
+            _spinProbePort.Properties.EditFormat.FormatString = "D";
             _spinProbePort.EditValue = 1433;
             probeBar.Controls.Add(_spinProbePort);
 

@@ -29,19 +29,24 @@ namespace SetupWizard.Services
         public string SecondaryLogPath { get; private set; }
         public bool IsFinalized => _isFinalized;
 
-        public SetupLogger(string preferredBaseDirectory = null)
+        public SetupLogger(string preferredBaseDirectory = null, string overrideLogDirectory = null)
         {
             _startedAt = DateTime.Now;
             _timestamp = _startedAt.ToString("yyyyMMdd_HHmmss");
-            LogDirectory = ResolveWritableLogDirectory(preferredBaseDirectory);
+            LogDirectory = ResolveWritableLogDirectory(preferredBaseDirectory, overrideLogDirectory);
             CurrentLogPath = Path.Combine(LogDirectory, $"setup_{_timestamp}.log");
 
             WriteHeader();
         }
 
-        private static string ResolveWritableLogDirectory(string preferredBaseDirectory)
+        private static string ResolveWritableLogDirectory(string preferredBaseDirectory, string overrideLogDirectory)
         {
             var candidates = new List<string>();
+
+            if (!string.IsNullOrWhiteSpace(overrideLogDirectory))
+            {
+                candidates.Add(overrideLogDirectory);
+            }
 
             if (!string.IsNullOrWhiteSpace(preferredBaseDirectory))
             {

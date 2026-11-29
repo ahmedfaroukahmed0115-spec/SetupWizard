@@ -25,6 +25,8 @@ namespace SetupWizard.UI.Pages
         private LabelControl _lblDiskInfo;
         private InstallState _state;
 
+        public event EventHandler<bool> ReadinessChanged;
+
         public DriveSelectionPageControl()
         {
             InitializeUi();
@@ -57,27 +59,27 @@ namespace SetupWizard.UI.Pages
 
             _lblIisWwwRootPath = new LabelControl
             {
-                Appearance = { Font = new Font("Consolas", 9.5f), ForeColor = Color.SteelBlue }
+                Appearance = { Font = new Font("Consolas", 9.5f), ForeColor = Color.FromArgb(79, 0, 140) }
             };
 
             _lblAtharAdminPortalPath = new LabelControl
             {
-                Appearance = { Font = new Font("Consolas", 9.5f), ForeColor = Color.SteelBlue }
+                Appearance = { Font = new Font("Consolas", 9.5f), ForeColor = Color.FromArgb(79, 0, 140) }
             };
 
             _lblAtharAPIPath = new LabelControl
             {
-                Appearance = { Font = new Font("Consolas", 9.5f), ForeColor = Color.SteelBlue }
+                Appearance = { Font = new Font("Consolas", 9.5f), ForeColor = Color.FromArgb(79, 0, 140) }
             };
 
             _lblLogsPath = new LabelControl
             {
-                Appearance = { Font = new Font("Consolas", 9.5f), ForeColor = Color.SteelBlue }
+                Appearance = { Font = new Font("Consolas", 9.5f), ForeColor = Color.FromArgb(79, 0, 140) }
             };
 
             _lblUpgradePath = new LabelControl
             {
-                Appearance = { Font = new Font("Consolas", 9.5f), ForeColor = Color.SteelBlue }
+                Appearance = { Font = new Font("Consolas", 9.5f), ForeColor = Color.FromArgb(79, 0, 140) }
             };
 
             var root = layout.Root;
@@ -155,12 +157,23 @@ namespace SetupWizard.UI.Pages
 
         private void UpdatePreview()
         {
-            if (_state == null) return;
+            if (_state == null)
+            {
+                ReadinessChanged?.Invoke(this, false);
+                return;
+            }
 
             var selected = _cmbDrives.SelectedItem as DriveOption;
-            if (selected == null) return;
+            if (selected == null)
+            {
+                ReadinessChanged?.Invoke(this, false);
+                return;
+            }
 
-            string folder = (_txtRootFolder.Text ?? string.Empty).Trim().Trim('\\', '/');
+            string rawFolder = (_txtRootFolder.Text ?? string.Empty).Trim();
+            bool validFolder = !string.IsNullOrWhiteSpace(rawFolder) && rawFolder.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+
+            string folder = rawFolder.Trim('\\', '/');
             if (string.IsNullOrWhiteSpace(folder))
                 folder = _state.Config.DefaultRootFolder;
 
@@ -179,6 +192,8 @@ namespace SetupWizard.UI.Pages
             _lblAtharAPIPath.Text = _state.AtharAPITargetPath;
             _lblLogsPath.Text = _state.LogsFolderPath;
             _lblUpgradePath.Text = _state.UpgradeFolderPath;
+
+            ReadinessChanged?.Invoke(this, validFolder);
         }
 
         public bool ValidatePage(out string errorMessage)

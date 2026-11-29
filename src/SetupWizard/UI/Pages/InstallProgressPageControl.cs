@@ -61,7 +61,11 @@ namespace SetupWizard.UI.Pages
                 Height = 28,
                 AutoSizeMode = LabelAutoSizeMode.None,
                 Text = "Ready to install...",
-                Appearance = { Font = new Font("Segoe UI", 10f, FontStyle.Bold) }
+                Appearance =
+                {
+                    Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+                    TextOptions = { HotkeyPrefix = DevExpress.Utils.HKeyPrefix.None }
+                }
             };
 
             _progressBar = new ProgressBarControl
@@ -123,6 +127,7 @@ namespace SetupWizard.UI.Pages
 
             SetupOutcome outcome = SetupOutcome.Failed;
             Exception fatalException = null;
+            var rollback = new RollbackManager();
 
             try
             {
@@ -156,16 +161,6 @@ namespace SetupWizard.UI.Pages
                     state: state,
                     action: async () =>
                     {
-                        if (state.Mode == InstallMode.Update)
-                        {
-                            AppendLog("Update mode: stopping existing IIS sites, app pools, and Windows Services before deploying updated files...");
-                            await _iisConfigurator.StopSitesAndAppPoolsAsync(state, AppendLog, _cts.Token);
-                            foreach (var svc in state.Config.WindowsServices)
-                            {
-                                await _serviceManager.StopServiceIfExistsAsync(svc.ServiceName, AppendLog);
-                            }
-                        }
-
                         await _deploymentService.EnsureSupportFoldersAsync(
                             state.LogsFolderPath,
                             state.UpgradeFolderPath,
@@ -173,31 +168,132 @@ namespace SetupWizard.UI.Pages
                             AppendLog,
                             _cts.Token);
 
+                        var existingVersions = state.ExistingInstallation?.ComponentVersions;
+
+                        if (state.Mode == InstallMode.Update)
+                        {
+                            AppendLog("Update mode: stopping selected IIS sites, app pools, and Windows Services before deploying updated files...");
+                            await _iisConfigurator.StopSitesAndAppPoolsAsync(state, AppendLog, _cts.Token);
+                            rollback.Register(
+                                "Restart previously stopped IIS sites & app pools",
+                                log => _iisConfigurator.StartSitesAndAppPoolsAsync(state, log, CancellationToken.None));
+
+                            foreach (var svc in state.Config.WindowsServices)
+                            {
+                                if (state.ShouldDeployService(svc.ServiceName))
+                                {
+                                    await _serviceManager.StopServiceIfExistsAsync(svc.ServiceName, AppendLog);
+                                }
+                            }
+                        }
+
                         string payloadsDir = Path.Combine(state.BaseDirectory, state.Config.PayloadsFolderName);
 
-                        await _deploymentService.DeployPayloadAsync(
-                            payloadsDir,
-                            state.Config.AtharAdminPortal.PayloadName,
-                            state.AtharAdminPortalTargetPath,
-                            AppendLog,
-                            _cts.Token);
+                        if (state.ShouldDeployPortal)
+                        {
+                            bool existedBefore = Directory.Exists(state.AtharAdminPortalTargetPath);
+                            string portalBackup = null;
+                            if (state.Mode == InstallMode.Update)
+                            {
+                                string oldVer = existingVersions != null && existingVersions.TryGetValue("AtharAdminPortal", out string v) ? v : state.ExistingInstallation?.InstalledVersion;
+                                portalBackup = await _deploymentService.BackupDirectoryAsync(state.AtharAdminPortalTargetPath, state.UpgradeFolderPath, "AtharAdminPortal", oldVer, AppendLog, _cts.Token);
+                            }
 
-                        await _deploymentService.DeployPayloadAsync(
-                            payloadsDir,
-                            state.Config.AtharAPI.PayloadName,
-                            state.AtharAPITargetPath,
-                            AppendLog,
-                            _cts.Token);
+                            await _deploymentService.DeployPayloadAsync(
+                                payloadsDir,
+                                state.Config.AtharAdminPortal.PayloadName,
+                                state.AtharAdminPortalTargetPath,
+                                AppendLog,
+                                _cts.Token);
 
-                        await _deploymentService.GrantIisPermissionsAsync(state.AtharAdminPortalTargetPath, AppendLog, _cts.Token, serviceUser);
-                        await _deploymentService.GrantIisPermissionsAsync(state.AtharAPITargetPath, AppendLog, _cts.Token, serviceUser);
+                            if (!string.IsNullOrEmpty(portalBackup))
+                            {
+                                string b = portalBackup;
+                                string t = state.AtharAdminPortalTargetPath;
+                                rollback.Register($"Restore AtharAdminPortal from backup", log => _deploymentService.RestoreBackupAsync(b, t, log));
+                            }
+                            else if (!existedBefore)
+                            {
+                                string t = state.AtharAdminPortalTargetPath;
+                                rollback.Register($"Remove newly deployed folder '{t}'", log => DeleteDirectorySafeAsync(t, log));
+                            }
+
+                            await _deploymentService.GrantIisPermissionsAsync(state.AtharAdminPortalTargetPath, AppendLog, _cts.Token, serviceUser);
+                        }
+                        else
+                        {
+                            AppendLog("Skipping AtharAdminPortal deployment (not selected for update).");
+                        }
+
+                        if (state.ShouldDeployApi)
+                        {
+                            bool existedBefore = Directory.Exists(state.AtharAPITargetPath);
+                            string apiBackup = null;
+                            if (state.Mode == InstallMode.Update)
+                            {
+                                string oldVer = existingVersions != null && existingVersions.TryGetValue("AtharAPI", out string v) ? v : state.ExistingInstallation?.InstalledVersion;
+                                apiBackup = await _deploymentService.BackupDirectoryAsync(state.AtharAPITargetPath, state.UpgradeFolderPath, "AtharAPI", oldVer, AppendLog, _cts.Token);
+                            }
+
+                            await _deploymentService.DeployPayloadAsync(
+                                payloadsDir,
+                                state.Config.AtharAPI.PayloadName,
+                                state.AtharAPITargetPath,
+                                AppendLog,
+                                _cts.Token);
+
+                            if (!string.IsNullOrEmpty(apiBackup))
+                            {
+                                string b = apiBackup;
+                                string t = state.AtharAPITargetPath;
+                                rollback.Register($"Restore AtharAPI from backup", log => _deploymentService.RestoreBackupAsync(b, t, log));
+                            }
+                            else if (!existedBefore)
+                            {
+                                string t = state.AtharAPITargetPath;
+                                rollback.Register($"Remove newly deployed folder '{t}'", log => DeleteDirectorySafeAsync(t, log));
+                            }
+
+                            await _deploymentService.GrantIisPermissionsAsync(state.AtharAPITargetPath, AppendLog, _cts.Token, serviceUser);
+                        }
+                        else
+                        {
+                            AppendLog("Skipping AtharAPI deployment (not selected for update).");
+                        }
 
                         foreach (var svc in state.Config.WindowsServices)
                         {
+                            if (!state.ShouldDeployService(svc.ServiceName))
+                            {
+                                AppendLog($"Skipping Windows Service '{svc.ServiceName}' deployment (not selected for update).");
+                                continue;
+                            }
+
                             if (ConnectivityChecker.HasPayload(payloadsDir, svc.PayloadName))
                             {
                                 string svcTarget = state.GetServiceTargetPath(svc);
+                                bool existedBefore = Directory.Exists(svcTarget);
+                                string svcBackup = null;
+                                if (state.Mode == InstallMode.Update)
+                                {
+                                    string oldVer = existingVersions != null && existingVersions.TryGetValue(svc.ServiceName, out string v) ? v : state.ExistingInstallation?.InstalledVersion;
+                                    svcBackup = await _deploymentService.BackupDirectoryAsync(svcTarget, state.UpgradeFolderPath, svc.ServiceName, oldVer, AppendLog, _cts.Token);
+                                }
                                 await _deploymentService.DeployPayloadAsync(payloadsDir, svc.PayloadName, svcTarget, AppendLog, _cts.Token);
+
+                                if (!string.IsNullOrEmpty(svcBackup))
+                                {
+                                    string b = svcBackup;
+                                    string t = svcTarget;
+                                    string name = svc.ServiceName;
+                                    rollback.Register($"Restore Windows Service '{name}' files from backup", log => _deploymentService.RestoreBackupAsync(b, t, log));
+                                }
+                                else if (!existedBefore)
+                                {
+                                    string t = svcTarget;
+                                    rollback.Register($"Remove newly deployed service folder '{t}'", log => DeleteDirectorySafeAsync(t, log));
+                                }
+
                                 await _deploymentService.GrantIisPermissionsAsync(svcTarget, AppendLog, _cts.Token, serviceUser);
                             }
                             else
@@ -229,27 +325,53 @@ namespace SetupWizard.UI.Pages
 
                         var tokens = ConfigUpdater.BuildTokenMap(state);
 
-                        string portalWebConfig = Path.Combine(state.AtharAdminPortalTargetPath, "web.config");
-                        _configUpdater.UpdateConfigFileHybrid(
-                            portalWebConfig,
-                            isJson: false,
-                            connStr,
-                            state.Config.AtharAdminPortal.ConnectionStringNames,
-                            tokens,
-                            AppendLog);
+                        if (state.ShouldDeployPortal)
+                        {
+                            string portalWebConfig = Path.Combine(state.AtharAdminPortalTargetPath, "web.config");
+                            _configUpdater.UpdateConfigFileHybrid(
+                                portalWebConfig,
+                                isJson: false,
+                                connStr,
+                                state.Config.AtharAdminPortal.ConnectionStringNames,
+                                tokens,
+                                AppendLog);
 
-                        _configUpdater.EnsureStaticMachineKey(portalWebConfig, AppendLog);
+                            var (appliedValKey, appliedDecKey) = _configUpdater.EnsureStaticMachineKey(
+                                portalWebConfig,
+                                AppendLog,
+                                preserveExisting: state.Mode == InstallMode.Update,
+                                overrideKey: state.ImportedMachineKey);
 
-                        _configUpdater.UpdateConfigFileHybrid(
-                            Path.Combine(state.AtharAPITargetPath, "appsettings.json"),
-                            isJson: true,
-                            connStr,
-                            state.Config.AtharAPI.ConnectionStringNames,
-                            tokens,
-                            AppendLog);
+                            state.AppliedMachineKey = new MachineKeyData
+                            {
+                                ValidationKey = appliedValKey,
+                                DecryptionKey = appliedDecKey,
+                                Validation = state.ImportedMachineKey?.Validation ?? "HMACSHA256",
+                                Decryption = state.ImportedMachineKey?.Decryption ?? "AES"
+                            };
+
+                            _configUpdater.ApplyTopologySettings(portalWebConfig, isJson: false, state, AppendLog);
+                        }
+
+                        if (state.ShouldDeployApi)
+                        {
+                            string apiAppSettings = Path.Combine(state.AtharAPITargetPath, "appsettings.json");
+                            _configUpdater.UpdateConfigFileHybrid(
+                                apiAppSettings,
+                                isJson: true,
+                                connStr,
+                                state.Config.AtharAPI.ConnectionStringNames,
+                                tokens,
+                                AppendLog);
+
+                            _configUpdater.ApplyTopologySettings(apiAppSettings, isJson: true, state, AppendLog);
+                        }
 
                         foreach (var svc in state.Config.WindowsServices)
                         {
+                            if (!state.ShouldDeployService(svc.ServiceName))
+                                continue;
+
                             string svcDir = state.GetServiceTargetPath(svc);
                             if (!Directory.Exists(svcDir))
                                 continue;
@@ -290,6 +412,11 @@ namespace SetupWizard.UI.Pages
                     state: state,
                     action: async () =>
                     {
+                        if (!state.ShouldRunDatabaseUpdate)
+                        {
+                            AppendLog("Skipping database SQL migrations (not selected for update).");
+                            return;
+                        }
                         await _sqlScriptRunner.RunDatabaseScriptsAsync(state, AppendLog, _cts.Token);
                     });
 
@@ -308,7 +435,27 @@ namespace SetupWizard.UI.Pages
                         {
                             await _serviceManager.GrantLogOnAsServiceRightAsync(serviceUser, AppendLog, _cts.Token);
                         }
+                        if (state.Mode == InstallMode.FreshInstall)
+                        {
+                            rollback.Register(
+                                "Remove newly created IIS websites, app pools, SSL bindings & firewall rules",
+                                log => _iisConfigurator.RemoveIisSitesAndAppPoolsAsync(state, log, CancellationToken.None));
+                        }
                         await _iisConfigurator.ConfigureIisSitesAsync(state, AppendLog, _cts.Token);
+
+                        if (state.IsTwoServerDeployment &&
+                            !string.IsNullOrWhiteSpace(state.OtherServerIp) &&
+                            !string.IsNullOrWhiteSpace(state.ApiFqdn))
+                        {
+                            string originalHosts = HostsFileManager.UpsertHostEntry(state.OtherServerIp, state.ApiFqdn, AppendLog);
+                            rollback.Register(
+                                $"Restore Windows hosts file (undo {state.OtherServerIp} -> {state.ApiFqdn})",
+                                log =>
+                                {
+                                    HostsFileManager.RestoreContent(originalHosts, log);
+                                    return Task.CompletedTask;
+                                });
+                        }
                     });
 
                 // Step 6: Install 2 Windows Services (86% -> 96%)
@@ -324,7 +471,20 @@ namespace SetupWizard.UI.Pages
                     {
                         foreach (var svc in state.Config.WindowsServices)
                         {
+                            if (!state.ShouldDeployService(svc.ServiceName))
+                            {
+                                AppendLog($"Skipping Windows Service '{svc.ServiceName}' registration (not selected for update).");
+                                continue;
+                            }
+
                             string svcDir = state.GetServiceTargetPath(svc);
+                            if (state.Mode == InstallMode.FreshInstall)
+                            {
+                                string svcName = svc.ServiceName;
+                                rollback.Register(
+                                    $"Stop & remove newly registered Windows Service '{svcName}'",
+                                    log => _serviceManager.StopAndRemoveServiceAsync(svcName, log, CancellationToken.None));
+                            }
                             await _serviceManager.InstallOrUpdateServiceAsync(
                                 svc,
                                 svcDir,
@@ -361,6 +521,11 @@ namespace SetupWizard.UI.Pages
                             state.SummaryNotes.Add($"Service Account Identity: {state.ServiceAccountUsername} (applied to IIS App Pools & Windows Services)");
                         }
                         state.SummaryNotes.Add($"SSL Cert Thumbprint:    {state.ResolvedCertThumbprint}");
+                        state.SummaryNotes.Add($"API FQDN / BE FQDN:     {state.ApiFqdn} / {state.BeFqdn}");
+                        if (state.IsTwoServerDeployment)
+                        {
+                            state.SummaryNotes.Add($"Two-Server Peer IP:     {state.OtherServerIp} (mapped to {state.ApiFqdn} in Windows hosts file)");
+                        }
 
                         InstallationDetector.SaveReceipt(state, AppendLog);
                         AppendLog("=== INSTALLATION COMPLETED SUCCESSFULLY ===");
@@ -368,19 +533,22 @@ namespace SetupWizard.UI.Pages
                     });
 
                 outcome = SetupOutcome.Success;
+                rollback.Clear();
             }
             catch (OperationCanceledException)
             {
                 outcome = SetupOutcome.Cancelled;
                 AppendLog("=== INSTALLATION CANCELLED BY USER ===");
-                SetStep("Installation cancelled.", 0);
                 state.SummaryNotes.Add("Installation was cancelled by the user.");
+                await ExecuteRollbackAndReportAsync(rollback, state);
+                SetStep("Installation cancelled (changes rolled back).", 0);
             }
             catch (InstallStepException stepEx)
             {
                 outcome = SetupOutcome.Failed;
                 fatalException = stepEx;
-                SetStep($"Step {stepEx.StepNumber}/7 ({stepEx.StepName}) failed: {stepEx.InnerException?.Message ?? stepEx.Message}", 0);
+                await ExecuteRollbackAndReportAsync(rollback, state);
+                SetStep($"Step {stepEx.StepNumber}/7 ({stepEx.StepName}) failed (rolled back): {stepEx.InnerException?.Message ?? stepEx.Message}", 0);
             }
             catch (Exception ex)
             {
@@ -388,8 +556,9 @@ namespace SetupWizard.UI.Pages
                 fatalException = ex;
                 _activeLogger?.Error("Unexpected fatal error during installation.", ex);
                 AppendLog($"[FATAL ERROR] {ex}");
-                SetStep($"Installation failed: {ex.Message}", 0);
                 state.SummaryNotes.Add($"Unexpected Error: {ex.Message}");
+                await ExecuteRollbackAndReportAsync(rollback, state);
+                SetStep($"Installation failed (rolled back): {ex.Message}", 0);
             }
             finally
             {
@@ -437,6 +606,7 @@ namespace SetupWizard.UI.Pages
 
             SetupOutcome outcome = SetupOutcome.Failed;
             Exception fatalException = null;
+            var rollback = new RollbackManager();
 
             try
             {
@@ -536,6 +706,10 @@ namespace SetupWizard.UI.Pages
                     state: state,
                     action: () =>
                     {
+                        if (!string.IsNullOrWhiteSpace(state.ApiFqdn))
+                        {
+                            HostsFileManager.RemoveManagedEntry(state.ApiFqdn, AppendLog);
+                        }
                         InstallationDetector.RemoveReceipt(state.Config.ProductName, AppendLog);
                         state.InstallationSucceeded = true;
                         state.SummaryNotes.Add($"Uninstalled {state.Config.ProductName}.");
@@ -594,6 +768,29 @@ namespace SetupWizard.UI.Pages
                 IsRunning = false;
                 InstallationFinished?.Invoke(this, state.InstallationSucceeded);
             }
+        }
+
+        private async Task ExecuteRollbackAndReportAsync(RollbackManager rollback, InstallState state)
+        {
+            if (rollback == null || rollback.PendingCount == 0)
+                return;
+
+            SetStep("Error detected — rolling back changes...", 0);
+            var rbSummary = await rollback.ExecuteRollbackAsync(AppendLog);
+            state.SummaryNotes.Add($"Rollback    : Executed {rbSummary.TotalActions} undo action(s) ({rbSummary.Succeeded} succeeded, {rbSummary.Failed} warning(s)).");
+            state.SummaryNotes.Add("Note        : OS prerequisites and SQL database data are intentionally preserved during rollback.");
+        }
+
+        private static Task DeleteDirectorySafeAsync(string path, Action<string> log)
+        {
+            return Task.Run(() =>
+            {
+                if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
+                {
+                    Directory.Delete(path, recursive: true);
+                    log?.Invoke($"Removed folder: {path}");
+                }
+            });
         }
 
         private async Task RunStepAsync(

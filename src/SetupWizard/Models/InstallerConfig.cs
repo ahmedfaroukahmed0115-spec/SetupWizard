@@ -7,9 +7,9 @@ namespace SetupWizard.Models
 {
     public class InstallerConfig
     {
-        public string ProductName { get; set; } = "Enterprise Web Suite";
+        public string ProductName { get; set; } = "Athar Enterprise Suite";
         public string ProductVersion { get; set; } = "1.0.0";
-        public string DefaultRootFolder { get; set; } = "EnterpriseWebSuite";
+        public string DefaultRootFolder { get; set; } = "AtharEnterpriseSuite";
         public string IisRootFolderName { get; set; } = "inetpub";
         public string IisWwwRootFolderName { get; set; } = "wwwroot";
         public string LogsFolderName { get; set; } = "Logs";
@@ -18,6 +18,7 @@ namespace SetupWizard.Models
         public WebAppConfig AtharAdminPortal { get; set; } = new WebAppConfig
         {
             DisplayName = ".NET Framework 4.8 Web Application",
+            Version = "1.0.0",
             SiteName = "AtharAdminPortalWebSite",
             AppPoolName = "AtharAdminPortalPool",
             SubFolder = "AtharAdminPortal",
@@ -30,6 +31,7 @@ namespace SetupWizard.Models
         public WebAppConfig AtharAPI { get; set; } = new WebAppConfig
         {
             DisplayName = ".NET Core 8 Web Application",
+            Version = "1.0.0",
             SiteName = "AtharAPIWebSite",
             AppPoolName = "AtharAPIPool",
             SubFolder = "AtharAPI",
@@ -44,6 +46,7 @@ namespace SetupWizard.Models
             new WindowsServiceConfig
             {
                 ServiceName = "AtharBEService",
+                Version = "1.0.0",
                 DisplayName = "Athar BE Service",
                 Description = "Athar BE Windows Service.",
                 SubFolder = @"Services\AtharBEService",
@@ -55,6 +58,7 @@ namespace SetupWizard.Models
             new WindowsServiceConfig
             {
                 ServiceName = "AtharCleanupService",
+                Version = "1.0.0",
                 DisplayName = "Athar Cleanup Service",
                 Description = "Athar Cleanup Windows Service.",
                 SubFolder = @"Services\AtharCleanupService",
@@ -69,7 +73,7 @@ namespace SetupWizard.Models
         public PrerequisiteFilesConfig Prerequisites { get; set; } = new PrerequisiteFilesConfig();
         public string PayloadsFolderName { get; set; } = "Payloads";
         public DefaultDatabaseConfig DefaultDatabase { get; set; } = new DefaultDatabaseConfig();
-        public string SelfSignedCertFriendlyName { get; set; } = "EnterpriseWebSuite Self-Signed SSL";
+        public string SelfSignedCertFriendlyName { get; set; } = "Athar Enterprise Suite Self-Signed SSL";
 
         public static InstallerConfig Load(string baseDirectory)
         {
@@ -94,6 +98,7 @@ namespace SetupWizard.Models
     public class WebAppConfig
     {
         public string DisplayName { get; set; }
+        public string Version { get; set; } = "1.0.0";
         public string SiteName { get; set; }
         public string AppPoolName { get; set; }
         public string SubFolder { get; set; }
@@ -106,6 +111,7 @@ namespace SetupWizard.Models
     public class WindowsServiceConfig
     {
         public string ServiceName { get; set; }
+        public string Version { get; set; } = "1.0.0";
         public string DisplayName { get; set; }
         public string Description { get; set; }
         public string SubFolder { get; set; }
@@ -117,7 +123,9 @@ namespace SetupWizard.Models
 
     public class DatabaseScriptsConfig
     {
+        public string Version { get; set; } = "1.0.0";
         public string FolderName { get; set; } = "Database";
+        public string TrackMigrationsTable { get; set; } = "__SetupWizardMigrations";
         public List<string> Scripts { get; set; } = new List<string> { "init.sql" };
         public bool CreateDatabaseIfMissing { get; set; } = true;
     }
@@ -125,6 +133,7 @@ namespace SetupWizard.Models
     public class PrerequisiteFilesConfig
     {
         public string FolderName { get; set; } = "Prerequisites";
+        public string DotNetCoreMinVersion { get; set; } = "8.0.0";
         public string DotNet48Installer { get; set; } = "ndp48-x86-x64-allos-enu.exe";
         public string UrlRewriteInstaller { get; set; } = "rewrite_amd64_en-US.msi";
         public string DotNet8HostingBundleInstaller { get; set; } = "dotnet-hosting-8.0-win.exe";

@@ -73,13 +73,14 @@ namespace SetupWizard.Services
                     Details = rewriteDetail
                 });
 
-                bool hostingOk = IsDotNet8HostingBundleInstalled(out string hostingDetail);
+                string minCoreVersion = state.Config.Prerequisites.DotNetCoreMinVersion ?? "8.0.0";
+                bool hostingOk = IsDotNetCoreHostingBundleInstalled(minCoreVersion, out _, out string hostingDetail);
                 state.NeedsDotNet8Hosting = !hostingOk;
                 items.Add(new CheckItem
                 {
                     Key = "DotNet8Hosting",
                     Category = "Runtime",
-                    Name = ".NET 8.0 Hosting Bundle (ASP.NET Core Module V2)",
+                    Name = $".NET Core Hosting Bundle (>= {minCoreVersion})",
                     Status = hostingOk ? CheckStatus.Installed : CheckStatus.MissingWillInstall,
                     Details = hostingDetail
                 });
@@ -182,29 +183,47 @@ namespace SetupWizard.Services
 
         public static bool IsDotNet8HostingBundleInstalled(out string details)
         {
+            return IsDotNetCoreHostingBundleInstalled("8.0.0", out _, out details);
+        }
+
+        public static bool IsDotNetCoreHostingBundleInstalled(
+            string minVersion,
+            out string installedVersion,
+            out string details)
+        {
+            installedVersion = null;
             string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             string ancmPath = Path.Combine(programFiles, "IIS", "Asp.Net Core Module", "V2", "aspnetcorev2.dll");
             string aspNetSharedDir = Path.Combine(programFiles, "dotnet", "shared", "Microsoft.AspNetCore.App");
 
             bool hasAncm = File.Exists(ancmPath);
-            string matchedVersion = null;
+            var minParsed = VersionComparer.ParseOrDefault(minVersion);
 
             if (Directory.Exists(aspNetSharedDir))
             {
-                matchedVersion = Directory.GetDirectories(aspNetSharedDir)
+                var versions = Directory.GetDirectories(aspNetSharedDir)
                     .Select(Path.GetFileName)
-                    .Where(v => v != null && v.StartsWith("8.", StringComparison.OrdinalIgnoreCase))
-                    .OrderByDescending(v => v)
-                    .FirstOrDefault();
+                    .Where(v => !string.IsNullOrWhiteSpace(v))
+                    .Select(v => new { Raw = v, Parsed = VersionComparer.ParseOrDefault(v) })
+                    .Where(x => x.Parsed.Major == minParsed.Major || x.Parsed >= minParsed)
+                    .OrderByDescending(x => x.Parsed)
+                    .ToList();
+
+                // Prefer highest version matching the target major version, otherwise highest overall >= minVersion
+                var sameMajor = versions.FirstOrDefault(x => x.Parsed.Major == minParsed.Major);
+                var best = sameMajor ?? versions.FirstOrDefault();
+                installedVersion = best?.Raw;
             }
 
-            if (hasAncm && matchedVersion != null)
+            bool versionOk = installedVersion != null && VersionComparer.IsVersionSatisfied(installedVersion, minVersion);
+
+            if (hasAncm && versionOk)
             {
-                details = $"Installed (ASP.NET Core {matchedVersion} + ANCM V2).";
+                details = $"Installed (ASP.NET Core {installedVersion} + ANCM V2).";
                 return true;
             }
 
-            details = $"Missing: ANCM V2={(hasAncm ? "Found" : "Missing")}, ASP.NET Core 8.x Runtime={(matchedVersion ?? "Missing")}.";
+            details = $"Required >= {minVersion}. Found: ANCM V2={(hasAncm ? "Found" : "Missing")}, ASP.NET Core Runtime={(installedVersion ?? "Missing")}.";
             return false;
         }
 
@@ -285,17 +304,18 @@ namespace SetupWizard.Services
                 log("IIS URL Rewrite Module is already installed. Skipping.");
             }
 
-            // 4. .NET 8.0 Hosting Bundle
-            if (state.NeedsDotNet8Hosting)
+            // 4. .NET Core Hosting Bundle (fresh install if missing, or update if selected / below min version)
+            bool installCoreHosting = state.NeedsDotNet8Hosting || (state.Mode == InstallMode.Update && state.UpdateDotNetCore);
+            if (installCoreHosting)
             {
                 string hostingExe = Path.Combine(prereqDir, state.Config.Prerequisites.DotNet8HostingBundleInstaller);
                 if (!File.Exists(hostingExe))
                 {
                     throw new FileNotFoundException(
-                        $".NET 8.0 Hosting Bundle is missing and offline installer was not found at: {hostingExe}");
+                        $".NET Core Hosting Bundle (>= {state.Config.Prerequisites.DotNetCoreMinVersion}) is required and offline installer was not found at: {hostingExe}");
                 }
 
-                log($"Installing .NET 8.0 Hosting Bundle from {hostingExe}...");
+                log($"Installing .NET Core Hosting Bundle from {hostingExe}...");
                 var res = await ProcessRunner.RunAsync(
                     hostingExe,
                     "/install /quiet /norestart",
@@ -304,17 +324,17 @@ namespace SetupWizard.Services
 
                 if (res.ExitCode != 0 && res.ExitCode != 3010)
                 {
-                    throw new InvalidOperationException($".NET 8.0 Hosting Bundle installer failed with exit code {res.ExitCode}.");
+                    throw new InvalidOperationException($".NET Core Hosting Bundle installer failed with exit code {res.ExitCode}.");
                 }
 
                 log("Restarting IIS (WAS / W3SVC) so ASP.NET Core Module V2 is loaded...");
                 await ProcessRunner.RunAsync("net.exe", "stop was /y", log, cancellationToken).ConfigureAwait(false);
                 await ProcessRunner.RunAsync("net.exe", "start w3svc", log, cancellationToken).ConfigureAwait(false);
-                log(".NET 8.0 Hosting Bundle installed and IIS restarted.");
+                log(".NET Core Hosting Bundle installed and IIS restarted.");
             }
             else
             {
-                log(".NET 8.0 Hosting Bundle is already installed. Skipping.");
+                log($".NET Core Hosting Bundle (>= {state.Config.Prerequisites.DotNetCoreMinVersion}) is already installed. Skipping.");
             }
         }
     }
