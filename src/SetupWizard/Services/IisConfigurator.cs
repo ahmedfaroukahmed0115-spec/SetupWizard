@@ -95,9 +95,9 @@ Write-Output ""THUMBPRINT:$($cert.Thumbprint)""
             Action<string> log,
             CancellationToken cancellationToken)
         {
-            if (state.Mode == InstallMode.Update && !state.ShouldDeployPortal && !state.ShouldDeployApi)
+            if (state.Mode == InstallMode.Update && !state.AnyWebAppToDeploy)
             {
-                log("Neither web application was selected for update. Skipping IIS site reconfiguration.");
+                log("No web application was selected for update. Skipping IIS site reconfiguration.");
                 return;
             }
 
@@ -119,59 +119,51 @@ Write-Output ""THUMBPRINT:$($cert.Thumbprint)""
             string serviceUser = state.HasCustomServiceAccount ? state.ServiceAccountUsername : null;
             string servicePass = state.HasCustomServiceAccount ? state.ServiceAccountPassword : null;
 
-            // Configure .NET Framework 4.8 Website (HTTPS Port 443)
-            if (state.ShouldDeployPortal)
+            foreach (var app in state.Config.Apps)
             {
+                string siteName = state.GetSiteName(app);
+                if (!state.ShouldDeployWebApp(app))
+                {
+                    log($"Skipping IIS reconfiguration for {app.DisplayName ?? app.Key} (not selected for update).");
+                    continue;
+                }
+
                 await CreateOrUpdateHttpsSiteAsync(
-                    siteName: state.AtharAdminPortalSiteName,
-                    appPoolName: state.Config.AtharAdminPortal.AppPoolName,
-                    managedRuntimeVersion: "v4.0",
-                    physicalPath: state.AtharAdminPortalTargetPath,
-                    port: state.Config.AtharAdminPortal.Port,
+                    siteName: siteName,
+                    appPoolName: app.AppPoolName,
+                    managedRuntimeVersion: app.Runtime == WebAppRuntime.Net48 ? "v4.0" : "",
+                    physicalPath: state.GetWebAppTargetPath(app),
+                    port: app.Port,
                     certThumbprint: thumbprint,
                     certStoreName: certStore,
                     serviceAccountUser: serviceUser,
                     serviceAccountPassword: servicePass,
+                    requireClientCertificate: app.RequireClientCertificate,
                     log: log,
                     cancellationToken: cancellationToken).ConfigureAwait(false);
 
-                // Create 'ffimages' virtual directory in .NET Framework 4.8 portal pointing to Logs folder
-                await EnsureVirtualDirectoryAsync(
-                    siteName: state.AtharAdminPortalSiteName,
-                    virtualDirectoryName: "ffimages",
-                    physicalPath: state.LogsFolderPath,
-                    log: log,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                foreach (var vdir in app.VirtualDirectories ?? new List<VirtualDirectoryConfig>())
+                {
+                    if (string.IsNullOrWhiteSpace(vdir.Name)) continue;
+                    await EnsureVirtualDirectoryAsync(
+                        siteName: siteName,
+                        virtualDirectoryName: vdir.Name,
+                        physicalPath: ResolveVirtualDirectoryPath(state, vdir),
+                        log: log,
+                        cancellationToken: cancellationToken).ConfigureAwait(false);
+                }
 
-                await EnsureFirewallRuleAsync(state.AtharAdminPortalSiteName, state.Config.AtharAdminPortal.Port, log, cancellationToken).ConfigureAwait(false);
+                await EnsureFirewallRuleAsync(siteName, app.Port, log, cancellationToken).ConfigureAwait(false);
             }
-            else
-            {
-                log("Skipping IIS reconfiguration for AtharAdminPortal (not selected for update).");
-            }
+        }
 
-            // Configure .NET Core 8 Website (HTTPS Port 440)
-            if (state.ShouldDeployApi)
-            {
-                await CreateOrUpdateHttpsSiteAsync(
-                    siteName: state.AtharAPISiteName,
-                    appPoolName: state.Config.AtharAPI.AppPoolName,
-                    managedRuntimeVersion: "",
-                    physicalPath: state.AtharAPITargetPath,
-                    port: state.Config.AtharAPI.Port,
-                    certThumbprint: thumbprint,
-                    certStoreName: certStore,
-                    serviceAccountUser: serviceUser,
-                    serviceAccountPassword: servicePass,
-                    log: log,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
-
-                await EnsureFirewallRuleAsync(state.AtharAPISiteName, state.Config.AtharAPI.Port, log, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                log("Skipping IIS reconfiguration for AtharAPI (not selected for update).");
-            }
+        public static string ResolveVirtualDirectoryPath(InstallState state, VirtualDirectoryConfig vdir)
+        {
+            if (string.Equals(vdir.Target, VirtualDirectoryConfig.UpgradeFolder, StringComparison.OrdinalIgnoreCase))
+                return state.UpgradeFolderPath;
+            if (string.IsNullOrWhiteSpace(vdir.Target) || string.Equals(vdir.Target, VirtualDirectoryConfig.LogsFolder, StringComparison.OrdinalIgnoreCase))
+                return state.LogsFolderPath;
+            return vdir.Target;
         }
 
         public async Task ConfigureIisFoldersOnDriveAsync(
@@ -249,6 +241,7 @@ Write-Output ""IIS folders configured successfully under '{EscapePsSingleQuotes(
             string certStoreName,
             string serviceAccountUser,
             string serviceAccountPassword,
+            bool requireClientCertificate,
             Action<string> log,
             CancellationToken cancellationToken)
         {
@@ -307,6 +300,15 @@ if (Test-Path $sslPath) {{
 }}
 $cert = Get-Item ""Cert:\LocalMachine\{sStore}\{sThumb}""
 New-Item -Path $sslPath -Value $cert -Force | Out-Null
+{(requireClientCertificate ? $@"
+# 4. Ask for a TLS client certificate in the first handshake (renegotiation is not possible with TLS 1.3), without
+#    requiring one: the app authenticates devices by certificate itself and enrollment runs before a device has one.
+& netsh http delete sslcert ipport=0.0.0.0:{port} | Out-Null
+& netsh http add sslcert ipport=0.0.0.0:{port} certhash={sThumb} ""appid={{4dc3e181-e14b-4a21-b022-59fc669b0914}}"" certstorename={sStore} clientcertnegotiation=enable | Out-Null
+if ($LASTEXITCODE -ne 0) {{ throw ""netsh could not enable client certificate negotiation on port {port}."" }}
+Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location '{sSite}' -Filter 'system.webServer/security/access' -Name 'sslFlags' -Value 'Ssl,SslNegotiateCert'
+Write-Output ""Client certificate negotiation enabled on '{sSite}' (port {port}).""
+" : "")}
 
 Start-WebAppPool -Name '{sPool}' -ErrorAction SilentlyContinue
 Start-Website -Name '{sSite}'
@@ -390,19 +392,9 @@ if (-not $existing) {{
             Action<string> log,
             CancellationToken cancellationToken)
         {
-            var sites = new List<string>();
-            var pools = new List<string>();
-
-            if (state.ShouldDeployPortal)
-            {
-                sites.Add(EscapePsSingleQuotes(state.AtharAdminPortalSiteName));
-                pools.Add(EscapePsSingleQuotes(state.Config.AtharAdminPortal.AppPoolName));
-            }
-            if (state.ShouldDeployApi)
-            {
-                sites.Add(EscapePsSingleQuotes(state.AtharAPISiteName));
-                pools.Add(EscapePsSingleQuotes(state.Config.AtharAPI.AppPoolName));
-            }
+            var selected = state.Config.Apps.Where(state.ShouldDeployWebApp).ToList();
+            var sites = selected.Select(a => EscapePsSingleQuotes(state.GetSiteName(a))).ToList();
+            var pools = selected.Select(a => EscapePsSingleQuotes(a.AppPoolName)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
             if (sites.Count == 0 && pools.Count == 0)
                 return;
@@ -433,21 +425,12 @@ Start-Sleep -Seconds 2
         public async Task StartSitesAndAppPoolsAsync(
             InstallState state,
             Action<string> log,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            bool recycle = false)
         {
-            var sites = new List<string>();
-            var pools = new List<string>();
-
-            if (state.ShouldDeployPortal)
-            {
-                sites.Add(EscapePsSingleQuotes(state.AtharAdminPortalSiteName));
-                pools.Add(EscapePsSingleQuotes(state.Config.AtharAdminPortal.AppPoolName));
-            }
-            if (state.ShouldDeployApi)
-            {
-                sites.Add(EscapePsSingleQuotes(state.AtharAPISiteName));
-                pools.Add(EscapePsSingleQuotes(state.Config.AtharAPI.AppPoolName));
-            }
+            var selected = state.Config.Apps.Where(state.ShouldDeployWebApp).ToList();
+            var sites = selected.Select(a => EscapePsSingleQuotes(state.GetSiteName(a))).ToList();
+            var pools = selected.Select(a => EscapePsSingleQuotes(a.AppPoolName)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
             if (sites.Count == 0 && pools.Count == 0)
                 return;
@@ -459,7 +442,11 @@ Start-Sleep -Seconds 2
 Import-Module WebAdministration -ErrorAction SilentlyContinue
 foreach ($pool in @({poolsLiteral})) {{
     if (-not [string]::IsNullOrWhiteSpace($pool) -and (Test-Path ""IIS:\AppPools\$pool"")) {{
-        Start-WebAppPool -Name $pool -ErrorAction SilentlyContinue
+        if ({(recycle ? "$true" : "$false")} -and (Get-WebAppPoolState -Name $pool).Value -eq 'Started') {{
+            Restart-WebAppPool -Name $pool -ErrorAction SilentlyContinue
+        }} else {{
+            Start-WebAppPool -Name $pool -ErrorAction SilentlyContinue
+        }}
         Write-Output ""Restarted IIS App Pool '$pool'.""
     }}
 }}
@@ -478,21 +465,18 @@ foreach ($site in @({sitesLiteral})) {{
             Action<string> log,
             CancellationToken cancellationToken)
         {
-            string sSite1 = EscapePsSingleQuotes(state.AtharAdminPortalSiteName);
-            string sSite2 = EscapePsSingleQuotes(state.AtharAPISiteName);
-            string sPool1 = EscapePsSingleQuotes(state.Config.AtharAdminPortal.AppPoolName);
-            string sPool2 = EscapePsSingleQuotes(state.Config.AtharAPI.AppPoolName);
-            int port1 = state.Config.AtharAdminPortal.Port;
-            int port2 = state.Config.AtharAPI.Port;
-            string rule1 = EscapePsSingleQuotes($"SetupWizard HTTPS {state.AtharAdminPortalSiteName} (TCP {port1})");
-            string rule2 = EscapePsSingleQuotes($"SetupWizard HTTPS {state.AtharAPISiteName} (TCP {port2})");
+            var apps = state.Config.Apps;
+            string sitesLiteral = string.Join(", ", apps.Select(a => $"'{EscapePsSingleQuotes(state.GetSiteName(a))}'"));
+            string poolsLiteral = string.Join(", ", apps.Select(a => $"'{EscapePsSingleQuotes(a.AppPoolName)}'").Distinct());
+            string portsLiteral = string.Join(", ", apps.Select(a => a.Port.ToString(System.Globalization.CultureInfo.InvariantCulture)).Distinct());
+            string rulesLiteral = string.Join(", ", apps.Select(a => $"'{EscapePsSingleQuotes($"SetupWizard HTTPS {state.GetSiteName(a)} (TCP {a.Port})")}'"));
 
             log("Removing IIS websites, application pools, SSL bindings, and firewall rules...");
             string psScript = $@"
 $ErrorActionPreference = 'Continue'
 Import-Module WebAdministration -ErrorAction SilentlyContinue
 
-foreach ($site in @('{sSite1}', '{sSite2}')) {{
+foreach ($site in @({sitesLiteral})) {{
     if (-not [string]::IsNullOrWhiteSpace($site) -and (Test-Path ""IIS:\Sites\$site"")) {{
         Stop-Website -Name $site -ErrorAction SilentlyContinue
         Remove-Website -Name $site
@@ -500,7 +484,7 @@ foreach ($site in @('{sSite1}', '{sSite2}')) {{
     }}
 }}
 
-foreach ($port in @({port1}, {port2})) {{
+foreach ($port in @({portsLiteral})) {{
     $sslPath = ""IIS:\SslBindings\0.0.0.0!$port""
     if (Test-Path $sslPath) {{
         Remove-Item -Path $sslPath -Force -ErrorAction SilentlyContinue
@@ -508,7 +492,7 @@ foreach ($port in @({port1}, {port2})) {{
     }}
 }}
 
-foreach ($pool in @('{sPool1}', '{sPool2}')) {{
+foreach ($pool in @({poolsLiteral})) {{
     if (-not [string]::IsNullOrWhiteSpace($pool) -and (Test-Path ""IIS:\AppPools\$pool"")) {{
         Stop-WebAppPool -Name $pool -ErrorAction SilentlyContinue
         Start-Sleep -Seconds 1
@@ -517,7 +501,7 @@ foreach ($pool in @('{sPool1}', '{sPool2}')) {{
     }}
 }}
 
-foreach ($rule in @('{rule1}', '{rule2}')) {{
+foreach ($rule in @({rulesLiteral})) {{
     $existing = Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue
     if ($existing) {{
         Remove-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue

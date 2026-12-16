@@ -37,6 +37,26 @@ A fully offline **DevExpress WinForms (v26.1.6)** Windows Installer Wizard targe
 7. **Slide 7 — Completion** (`UI/Pages/CompletionPageControl.cs`)
    - Summary, clickable HTTPS URLs, and Open Log button.
 
+## Web Apps as a List (`installer.config.json` → `WebApps`)
+- Any number of IIS sites. Per app: `Key`, `Runtime` (`Net48` | `AspNetCore`), `SiteName`, `AppPoolName`, `SubFolder`, `PayloadName`, `Port`, `ConnectionStringNames`, plus:
+  - `RequireClientCertificate`: the SSL binding gets `clientcertnegotiation=enable` (cert asked in the first handshake, works with TLS 1.3) and the site `sslFlags=Ssl,SslNegotiateCert` (requested, not required).
+  - `EnableWebSockets`: adds the IIS WebSocket Protocol feature to the prerequisites (SignalR).
+  - `UseMachineKey` (Net48 only): static machine key; several Net48 apps share one key on a fresh install.
+  - `VirtualDirectories`: `[{ "Name": "ffimages", "Target": "Logs" | "Upgrade" | "<absolute path>" }]`.
+- When `WebApps` is missing, the legacy `AtharAdminPortal` (Net48 + machine key + `/ffimages`) and `AtharAPI` (AspNetCore) pair is used, so existing configs work unchanged. Registry receipt names (`{Key}SiteName`, `{Key}Path`) and component-version keys are the same as before.
+- Prerequisites are derived from the apps: .NET 4.8 only if a Net48 app exists (`RequireDotNet48` overrides), Hosting Bundle only if an AspNetCore app exists (`AspNetCoreHostingBundleInstaller`, falls back to `DotNet8HostingBundleInstaller`), URL Rewrite unless `RequireUrlRewrite: false`.
+
+## DLP Server Step (`installer.config.json` → `Dlp`, sample `samples/dlp-server.installer.config.json`)
+Shown only when the `Dlp` section exists (`UI/Pages/DlpSettingsPageControl.cs`, `Services/DlpConfigurator.cs`). Install step "DLP Server Settings & Database Bootstrap" runs after IIS and before the services:
+1. Data protection certificate (encrypts the key ring that protects tenant signing keys): the given thumbprint, else the newest valid `CN=DLP Data Protection` in `LocalMachine\My`, else a new RSA-3072 CNG certificate (20 years) with a PFX backup in `<Root>\Backup` (Administrators/SYSTEM only; move it offline).
+2. Read access on its private key for the DLP app pools (or the custom service account).
+3. SHA-256 SPKI pin of the SSL certificate (when "pin" is ticked), computed by a small DER reader (net48 has no `ExportSubjectPublicKeyInfo`).
+4. Writes `DataProtection:Certificate`, `AgentEndpoint:PublicUrl` / `TlsPins`, `Bootstrap:Mode` into the Admin/Agent `appsettings.json` and the data protection section into the Worker's.
+5. Runs `Dlp.Api.Admin.exe --bootstrap-only` with `Bootstrap__*` environment variables: EF migrations, roles, and the first on-prem tenant + admin (or SaaS platform operator). The password exists only in that process's environment. On update with an empty password it only migrates.
+6. Recycles the app pools so the sites pick up the new settings.
+
+Payload layout for the sample: `Payloads\Dlp.Api.Admin`, `Payloads\Dlp.Api.Agent`, `Payloads\Dlp.Worker` (folders or zips of `dotnet publish -c Release -r win-x64`), and `Prerequisites\dotnet-hosting-10.0-win.exe`.
+
 ## Supported Placeholder Tokens (`Services/ConfigUpdater.cs`)
 Supported in `web.config`, `appsettings.json`, `*.exe.config`, and `Payloads\Database\*.sql`:
 - `TO_BE_REPLACED_SERVER`
@@ -45,11 +65,13 @@ Supported in `web.config`, `appsettings.json`, `*.exe.config`, and `Payloads\Dat
 - `TO_BE_REPLACED_AUTH` (`Integrated Security=True;` or `User ID=...;Password=...;`)
 - `TO_BE_REPLACED_USER` / `TO_BE_REPLACED_PASSWORD`
 - `TO_BE_REPLACED_LOGS_PATH` / `TO_BE_REPLACED_UPGRADE_PATH`
-- `TO_BE_REPLACED_NET48_PORT` / `TO_BE_REPLACED_NET8_PORT`
+- `TO_BE_REPLACED_{Key}_PORT` per web app (e.g. `TO_BE_REPLACED_AtharAPI_PORT`, `TO_BE_REPLACED_DlpAgent_PORT`)
+- Tokens are replaced longest first, so a token that prefixes another never breaks it.
 
 ## Build & Test
 ```powershell
 dotnet test SetupApplication.sln -c Release
 ```
 - Requires **DevExpress 26.1.6** NuGet packages and **.NET Framework 4.8 Targeting Pack**.
-- Currently **10/10 unit tests passing** in `tests/SetupWizard.Tests/SetupWizardTests.cs`.
+- 48 unit tests in `tests/SetupWizard.Tests` (`SetupWizardTests.cs`, `DlpConfiguratorTests.cs`).
+- On Linux (no Windows): `dotnet build` works; run the tests with mono + `xunit.runner.console` (`mono xunit.console.exe SetupWizard.Tests.dll -noshadow`). Four tests assert Windows paths (`D:\inetpub`) and only pass on Windows.

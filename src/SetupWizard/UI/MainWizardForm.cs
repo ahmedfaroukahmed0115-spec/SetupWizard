@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -76,6 +77,7 @@ namespace SetupWizard.UI
         private WizardStepPage _pageDrive;
         private WizardStepPage _pageDatabase;
         private WizardStepPage _pageIis;
+        private WizardStepPage _pageDlp;
         private WizardStepPage _pageReview;
         private WizardStepPage _pageProgress;
         private WizardStepPage _pageCompletion;
@@ -87,6 +89,7 @@ namespace SetupWizard.UI
         private DriveSelectionPageControl _driveCtrl;
         private DatabaseConfigPageControl _databaseCtrl;
         private IisBindingPageControl _iisCtrl;
+        private DlpSettingsPageControl _dlpCtrl;
         private ReviewSummaryPageControl _reviewCtrl;
         private InstallProgressPageControl _progressCtrl;
         private CompletionPageControl _completionCtrl;
@@ -400,7 +403,7 @@ namespace SetupWizard.UI
             {
                 Key = "Prereqs",
                 Title = "Step 3 of 8 — System Prerequisites",
-                Description = "Scanning IIS + ASP.NET 4.8, .NET Framework 4.8, URL Rewrite 2.1, and .NET Core Hosting Bundle.",
+                Description = "Scanning IIS, .NET Framework 4.8, URL Rewrite 2.1, and the ASP.NET Core Hosting Bundle.",
                 Content = _prereqsCtrl,
                 AllowNext = false
             };
@@ -439,12 +442,29 @@ namespace SetupWizard.UI
             {
                 Key = "IisSsl",
                 Title = "Step 6 of 8 — IIS HTTPS Bindings, FQDN, SSL & Machine Key",
-                Description = "Configure HTTPS ports 443 & 440, API/BE FQDNs, two-server IP, SSL certificate, and Web Farm machine key.",
+                Description = "Configure the HTTPS site names and ports, API/BE FQDNs, two-server IP, SSL certificate, and Web Farm machine key.",
                 Content = _iisCtrl,
                 AllowNext = false
             };
             _iisCtrl.ReadinessChanged += (s, ready) => SetPageAllowNext(_pageIis, ready);
             _pages.Add(_pageIis);
+
+            // 6b. DLP server settings (only when installer.config.json has a "Dlp" section)
+            _pageDlp = null;
+            if (_state.Config.Dlp != null)
+            {
+                _dlpCtrl = new DlpSettingsPageControl();
+                _pageDlp = new WizardStepPage
+                {
+                    Key = "Dlp",
+                    Title = "Step 7 of 9 — DLP Server Settings",
+                    Description = "Choose on-prem or SaaS, the first administrator, the agent endpoint, and the data protection certificate.",
+                    Content = _dlpCtrl,
+                    AllowNext = false
+                };
+                _dlpCtrl.ReadinessChanged += (s, ready) => SetPageAllowNext(_pageDlp, ready);
+                _pages.Add(_pageDlp);
+            }
 
             // 7. Review & Confirm
             _reviewCtrl = new ReviewSummaryPageControl();
@@ -494,7 +514,15 @@ namespace SetupWizard.UI
                 IsCompletion = true
             };
             _pages.Add(_pageCompletion);
+
+            // Number the steps from the pages actually shown.
+            var numbered = _pages.Where(pg => pg.Title.StartsWith("Step ", StringComparison.Ordinal)).ToList();
+            for (int i = 0; i < numbered.Count; i++)
+                numbered[i].Title = RenumberTitle(numbered[i].Title, i + 1, numbered.Count);
         }
+
+        private static string RenumberTitle(string title, int step, int total) =>
+            System.Text.RegularExpressions.Regex.Replace(title, @"^Step \d+ of \d+", $"Step {step} of {total}");
 
         private void SetPageAllowNext(WizardStepPage page, bool allow)
         {
@@ -572,6 +600,10 @@ namespace SetupWizard.UI
                 {
                     _iisCtrl.LoadState(_state);
                 }
+                else if (_pageDlp != null && page == _pageDlp)
+                {
+                    _dlpCtrl.LoadState(_state);
+                }
                 else if (page == _pageReview)
                 {
                     _pageReview.NextButtonText = _state.Mode == InstallMode.Update ? "Update" : "Install";
@@ -634,7 +666,7 @@ namespace SetupWizard.UI
                 else
                 {
                     ConfigureStepBar(uninstallMode: false);
-                    _pageProgress.Title = "Step 8 of 8 — Updating & Configuring";
+                    _pageProgress.Title = _pageProgress.Title.Split('—')[0] + "— Updating & Configuring";
                     _pageProgress.Description = "Updating prerequisites, redeploying applications, patching configs, and reconfiguring IIS.";
                 }
             }
@@ -656,6 +688,11 @@ namespace SetupWizard.UI
             else if (_currentPage == _pageIis && !_iisCtrl.ValidatePage(out string iisErr))
             {
                 XtraMessageBox.Show(iisErr, "IIS & SSL Configuration", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            else if (_pageDlp != null && _currentPage == _pageDlp && !_dlpCtrl.ValidatePage(out string dlpErr))
+            {
+                XtraMessageBox.Show(dlpErr, "DLP Server Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
@@ -794,6 +831,8 @@ namespace SetupWizard.UI
                 steps.Add(new WizardStepDescriptor { Key = "Drive", Title = "Drive", Icon = WizardStepIconKind.Drive });
                 steps.Add(new WizardStepDescriptor { Key = "Database", Title = "Database", Icon = WizardStepIconKind.Database });
                 steps.Add(new WizardStepDescriptor { Key = "IisSsl", Title = "IIS & SSL", Icon = WizardStepIconKind.IisSsl });
+                if (_pageDlp != null)
+                    steps.Add(new WizardStepDescriptor { Key = "Dlp", Title = "DLP", Icon = WizardStepIconKind.Review });
                 steps.Add(new WizardStepDescriptor { Key = "Review", Title = "Review", Icon = WizardStepIconKind.Review });
                 steps.Add(new WizardStepDescriptor { Key = "Progress", Title = "Install", Icon = WizardStepIconKind.Installing });
                 steps.Add(new WizardStepDescriptor { Key = "Complete", Title = "Complete", Icon = WizardStepIconKind.Complete });

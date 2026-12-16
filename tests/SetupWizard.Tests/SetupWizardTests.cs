@@ -175,8 +175,8 @@ GO
 
             Assert.Equal(@"D:\inetpub", state.IisRootPath);
             Assert.Equal(@"D:\inetpub\wwwroot", state.IisWwwRootPath);
-            Assert.Equal(@"D:\inetpub\wwwroot\AtharAdminPortal", state.AtharAdminPortalTargetPath);
-            Assert.Equal(@"D:\inetpub\wwwroot\AtharAPI", state.AtharAPITargetPath);
+            Assert.Equal(@"D:\inetpub\wwwroot\AtharAdminPortal", state.GetWebAppTargetPath(state.Config.FindApp("AtharAdminPortal")));
+            Assert.Equal(@"D:\inetpub\wwwroot\AtharAPI", state.GetWebAppTargetPath(state.Config.FindApp("AtharAPI")));
             Assert.Equal(@"D:\MySuite\Logs", state.LogsFolderPath);
             Assert.Equal(@"D:\MySuite\UpgradeFiles", state.UpgradeFolderPath);
             Assert.True(state.HasCustomServiceAccount);
@@ -366,22 +366,23 @@ GO
                 InstalledVersion = "1.0.0",
                 SelectedDrive = @"E:\",
                 RootFolderName = "Athar",
-                AtharAdminPortalSiteName = "AtharAdminPortalWebSite",
-                AtharAPISiteName = "AtharAPIWebSite",
                 DbServer = "localhost",
                 DbPort = 62222,
                 DbName = "AtharDB",
                 DbUseWindowsAuth = false
             };
 
+            detected.SiteNames["AtharAdminPortal"] = "PortalRenamed";
             state.ApplyDetectedInstallation(detected);
 
+            Assert.Equal("PortalRenamed", state.GetSiteName(state.Config.FindApp("AtharAdminPortal")));
+            Assert.Equal("AtharAPIWebSite", state.GetSiteName(state.Config.FindApp("AtharAPI")));
             Assert.Equal(@"E:\", state.SelectedDrive);
             Assert.Equal("Athar", state.RootFolderName);
             Assert.Equal("localhost", state.DbServer);
             Assert.Equal(62222, state.DbPort);
             Assert.Equal("AtharDB", state.DbName);
-            Assert.Equal(@"E:\inetpub\wwwroot\AtharAdminPortal", state.AtharAdminPortalTargetPath);
+            Assert.Equal(@"E:\inetpub\wwwroot\AtharAdminPortal", state.GetWebAppTargetPath(state.Config.FindApp("AtharAdminPortal")));
         }
 
         [Fact]
@@ -439,15 +440,15 @@ GO
             var state = new InstallState
             {
                 Mode = InstallMode.Update,
-                UpdatePortal = false,
-                UpdateApi = true,
                 UpdateDatabase = false,
                 UpdateDotNetCore = false
             };
+            state.SelectedWebAppsToUpdate.Add("AtharAPI");
             state.SelectedServicesToUpdate.Add("AtharBEService");
 
-            Assert.False(state.ShouldDeployPortal);
-            Assert.True(state.ShouldDeployApi);
+            Assert.False(state.ShouldDeployWebApp(state.Config.FindApp("AtharAdminPortal")));
+            Assert.True(state.ShouldDeployWebApp(state.Config.FindApp("AtharAPI")));
+            Assert.True(state.AnyWebAppToDeploy);
             Assert.False(state.ShouldRunDatabaseUpdate);
             Assert.True(state.ShouldDeployService("AtharBEService"));
             Assert.False(state.ShouldDeployService("AtharCleanupService"));
@@ -641,5 +642,86 @@ GO
             HostsFileManager.RestoreContent(original, hostsFilePath: fakeHosts);
             Assert.Equal(original, File.ReadAllText(fakeHosts));
         }
-    }
+    
+        [Fact]
+        public void InstallerConfig_LegacyConfig_MapsToTwoWebApps()
+        {
+            var cfg = InstallerConfig.Load(_tempDir);
+            var apps = cfg.Apps;
+
+            Assert.Equal(new[] { "AtharAdminPortal", "AtharAPI" }, apps.Select(a => a.Key).ToArray());
+            Assert.Equal(WebAppRuntime.Net48, apps[0].Runtime);
+            Assert.True(apps[0].UseMachineKey);
+            Assert.Equal("ffimages", Assert.Single(apps[0].VirtualDirectories).Name);
+            Assert.Equal(WebAppRuntime.AspNetCore, apps[1].Runtime);
+            Assert.True(cfg.NeedsDotNet48);
+            Assert.True(cfg.NeedsAspNetCoreHosting);
+            Assert.False(cfg.NeedsWebSockets);
+        }
+
+        [Fact]
+        public void InstallerConfig_WebAppsList_ReplacesLegacyPair()
+        {
+            File.WriteAllText(Path.Combine(_tempDir, "installer.config.json"), @"{
+  ""ProductName"": ""DLP Server"",
+  ""Prerequisites"": { ""AspNetCoreHostingBundleInstaller"": ""dotnet-hosting-10.0-win.exe"" },
+  ""WebApps"": [
+    { ""Key"": ""DlpAdmin"", ""Runtime"": ""AspNetCore"", ""SiteName"": ""DlpAdmin"", ""AppPoolName"": ""DlpAdminPool"", ""Port"": 443, ""PayloadName"": ""Dlp.Api.Admin"", ""SubFolder"": ""DlpAdmin"", ""EnableWebSockets"": true },
+    { ""Key"": ""DlpAgent"", ""Runtime"": ""AspNetCore"", ""SiteName"": ""DlpAgent"", ""AppPoolName"": ""DlpAgentPool"", ""Port"": 8443, ""PayloadName"": ""Dlp.Api.Agent"", ""SubFolder"": ""DlpAgent"", ""RequireClientCertificate"": true, ""EnableWebSockets"": true }
+  ],
+  ""Dlp"": {}
+}");
+            var cfg = InstallerConfig.Load(_tempDir);
+
+            Assert.Equal(2, cfg.Apps.Count);
+            Assert.True(cfg.FindApp("dlpagent").RequireClientCertificate);
+            Assert.False(cfg.NeedsDotNet48);
+            Assert.True(cfg.NeedsAspNetCoreHosting);
+            Assert.True(cfg.NeedsWebSockets);
+            Assert.Equal("dotnet-hosting-10.0-win.exe", cfg.Prerequisites.HostingBundleInstaller);
+            Assert.NotNull(cfg.Dlp);
+            Assert.Equal("DlpAgent", cfg.Dlp.AgentWebAppKey);
+        }
+
+        [Fact]
+        public void ConfigUpdater_TokenMap_HasPortTokenPerWebApp()
+        {
+            var state = new InstallState { ApiFqdn = "dlp.corp.local", BeFqdn = "dlp.corp.local" };
+            state.Config.WebApps = new System.Collections.Generic.List<WebAppConfig>
+            {
+                new WebAppConfig { Key = "DlpAdmin", Runtime = WebAppRuntime.AspNetCore, Port = 443 },
+                new WebAppConfig { Key = "DlpAgent", Runtime = WebAppRuntime.AspNetCore, Port = 8443 }
+            };
+
+            var tokens = ConfigUpdater.BuildTokenMap(state);
+
+            Assert.Equal("443", tokens["TO_BE_REPLACED_DlpAdmin_PORT"]);
+            Assert.Equal("8443", tokens["TO_BE_REPLACED_DlpAgent_PORT"]);
+            Assert.Equal("https://dlp.corp.local:443", tokens["TO_BE_REPLACED_API_URL"]);
+        }
+
+        [Fact]
+        public void ConfigUpdater_ReplaceTokens_LongestTokenWins()
+        {
+            var tokens = new System.Collections.Generic.Dictionary<string, string>
+            {
+                ["TO_BE_REPLACED_X"] = "short",
+                ["TO_BE_REPLACED_X_PORT"] = "8443"
+            };
+
+            string result = ConfigUpdater.ReplaceTokensInText("p=TO_BE_REPLACED_X_PORT;x=TO_BE_REPLACED_X", tokens, out _);
+
+            Assert.Equal("p=8443;x=short", result);
+        }
+
+        [Fact]
+        public void IisConfigurator_ResolvesVirtualDirectoryTargets()
+        {
+            var state = new InstallState { SelectedDrive = @"D:\", RootFolderName = "Suite" };
+
+            Assert.Equal(state.LogsFolderPath, IisConfigurator.ResolveVirtualDirectoryPath(state, new VirtualDirectoryConfig { Name = "logs", Target = "Logs" }));
+            Assert.Equal(state.UpgradeFolderPath, IisConfigurator.ResolveVirtualDirectoryPath(state, new VirtualDirectoryConfig { Name = "up", Target = "upgrade" }));
+            Assert.Equal(@"E:\Files", IisConfigurator.ResolveVirtualDirectoryPath(state, new VirtualDirectoryConfig { Name = "f", Target = @"E:\Files" }));
+        }
+}
 }

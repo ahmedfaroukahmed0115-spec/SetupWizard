@@ -1,0 +1,84 @@
+{
+  "ProductName": "DLP Server",
+  "ProductVersion": "1.0.0",
+  "Publisher": "DLP",
+  "DefaultRootFolder": "DlpServer",
+  "IisRootFolderName": "inetpub",
+  "IisWwwRootFolderName": "wwwroot",
+  "LogsFolderName": "Logs",
+  "UpgradeFolderName": "UpgradeFiles",
+  "WebApps": [
+    {
+      "Key": "DlpAdmin",
+      "Runtime": "AspNetCore",
+      "DisplayName": "DLP Control Panel & Admin API",
+      "Version": "1.0.0",
+      "SiteName": "DlpAdmin",
+      "AppPoolName": "DlpAdminPool",
+      "SubFolder": "DlpAdmin",
+      "PayloadName": "Dlp.Api.Admin",
+      "Port": 443,
+      "UseHttps": true,
+      "ConnectionStringNames": [ "Default" ]
+    },
+    {
+      "Key": "DlpAgent",
+      "Runtime": "AspNetCore",
+      "DisplayName": "DLP Agent API",
+      "Version": "1.0.0",
+      "SiteName": "DlpAgent",
+      "AppPoolName": "DlpAgentPool",
+      "SubFolder": "DlpAgent",
+      "PayloadName": "Dlp.Api.Agent",
+      "Port": 8443,
+      "UseHttps": true,
+      "RequireClientCertificate": true,
+      "EnableWebSockets": true,
+      "ConnectionStringNames": [ "Default" ]
+    }
+  ],
+  "WindowsServices": [
+    {
+      "ServiceName": "DlpWorker",
+      "Version": "1.0.0",
+      "DisplayName": "DLP Worker",
+      "Description": "Processes device events, alerts and retention for the DLP server.",
+      "SubFolder": "Services\\DlpWorker",
+      "PayloadName": "Dlp.Worker",
+      "ExecutableName": "Dlp.Worker.exe",
+      "StartAfterInstall": true,
+      "ConnectionStringNames": [ "Default" ]
+    }
+  ],
+  "Dlp": {
+    "AdminWebAppKey": "DlpAdmin",
+    "AgentWebAppKey": "DlpAgent",
+    "ServiceNames": [ "DlpWorker" ],
+    "BootstrapExecutable": "Dlp.Api.Admin.exe",
+    "DataProtectionCertSubject": "CN=DLP Data Protection",
+    "DataProtectionCertYears": 20
+  },
+  "DatabaseScripts": {
+    "Version": "1.0.0",
+    "FolderName": "Database",
+    "TrackMigrationsTable": "__SetupWizardMigrations",
+    "Scripts": [],
+    "CreateDatabaseIfMissing": true
+  },
+  "Prerequisites": {
+    "FolderName": "Prerequisites",
+    "DotNetCoreMinVersion": "10.0.0",
+    "AspNetCoreHostingBundleInstaller": "dotnet-hosting-10.0-win.exe",
+    "RequireDotNet48": false,
+    "RequireUrlRewrite": false
+  },
+  "PayloadsFolderName": "Payloads",
+  "DefaultDatabase": {
+    "Server": "localhost",
+    "Port": 1433,
+    "DatabaseName": "Dlp",
+    "UseWindowsAuth": false,
+    "TrustServerCertificate": true
+  },
+  "SelfSignedCertFriendlyName": "DLP Server Self-Signed SSL"
+}

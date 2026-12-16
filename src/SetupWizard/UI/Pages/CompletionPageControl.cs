@@ -13,8 +13,7 @@ namespace SetupWizard.UI.Pages
     {
         private LabelControl _lblHeadline;
         private MemoEdit _txtSummary;
-        private HyperlinkLabelControl _lnkAtharAdminPortal;
-        private HyperlinkLabelControl _lnkAtharAPI;
+        private FlowLayoutPanel _appLinks;
         private SimpleButton _btnOpenLog;
         private SimpleButton _btnOpenLogFolder;
         private SimpleButton _btnExportMachineKey;
@@ -43,11 +42,15 @@ namespace SetupWizard.UI.Pages
             _txtSummary.Properties.ReadOnly = true;
             _txtSummary.Properties.Appearance.Font = new Font("Consolas", 9.5f);
 
-            _lnkAtharAdminPortal = new HyperlinkLabelControl { Text = "Open .NET Framework 4.8 App (https://localhost:443)" };
-            _lnkAtharAdminPortal.HyperlinkClick += (s, e) => OpenUrl($"https://localhost:{_state?.Config.AtharAdminPortal.Port ?? 443}");
-
-            _lnkAtharAPI = new HyperlinkLabelControl { Text = "Open .NET Core 8 App (https://localhost:440)" };
-            _lnkAtharAPI.HyperlinkClick += (s, e) => OpenUrl($"https://localhost:{_state?.Config.AtharAPI.Port ?? 440}");
+            // One link per web app; filled in LoadSummary because the app list comes from installer.config.json.
+            _appLinks = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(200, 20)
+            };
 
             _btnOpenLog = new SimpleButton { Text = "Open Setup Log File", Height = 30 };
             _btnOpenLog.Click += (s, e) =>
@@ -87,7 +90,7 @@ namespace SetupWizard.UI.Pages
                 {
                     Title = "Export Shared Machine Key for Load-Balanced Servers",
                     Filter = "Machine Key JSON (*.json)|*.json|Machine Key XML (*.xml)|*.xml",
-                    FileName = "AtharAdminPortal_MachineKey.json"
+                    FileName = "MachineKey.json"
                 })
                 {
                     if (dlg.ShowDialog() == DialogResult.OK)
@@ -117,8 +120,7 @@ namespace SetupWizard.UI.Pages
             summaryItem.TextLocation = DevExpress.Utils.Locations.Top;
 
             var linksGroup = root.AddGroup("Quick Launch");
-            linksGroup.AddItem("", _lnkAtharAdminPortal).TextVisible = false;
-            linksGroup.AddItem("", _lnkAtharAPI).TextVisible = false;
+            linksGroup.AddItem("", _appLinks).TextVisible = false;
             linksGroup.AddItem("", _btnOpenLog).TextVisible = false;
             linksGroup.AddItem("", _btnOpenLogFolder).TextVisible = false;
             linksGroup.AddItem("", _btnExportMachineKey).TextVisible = false;
@@ -149,10 +151,21 @@ namespace SetupWizard.UI.Pages
             }
 
             bool showAppLinks = state.InstallationSucceeded && state.Mode != Services.InstallMode.Uninstall;
-            _lnkAtharAdminPortal.Text = $"Open .NET Framework 4.8 App (https://localhost:{state.Config.AtharAdminPortal.Port})";
-            _lnkAtharAPI.Text = $"Open .NET Core 8 App (https://localhost:{state.Config.AtharAPI.Port})";
-            _lnkAtharAdminPortal.Enabled = showAppLinks;
-            _lnkAtharAPI.Enabled = showAppLinks;
+            _appLinks.SuspendLayout();
+            _appLinks.Controls.Clear();
+            foreach (var app in state.Config.Apps)
+            {
+                string url = $"https://localhost:{app.Port}";
+                var link = new HyperlinkLabelControl
+                {
+                    Text = $"Open {app.DisplayName ?? app.Key} ({url})",
+                    Enabled = showAppLinks,
+                    AutoSizeMode = LabelAutoSizeMode.Default
+                };
+                link.HyperlinkClick += (s, e) => OpenUrl(url);
+                _appLinks.Controls.Add(link);
+            }
+            _appLinks.ResumeLayout();
             _btnExportMachineKey.Enabled = showAppLinks && state.AppliedMachineKey != null && state.AppliedMachineKey.IsValid;
 
             string logInfo = $"Setup Log File: {state.LogFilePath}";

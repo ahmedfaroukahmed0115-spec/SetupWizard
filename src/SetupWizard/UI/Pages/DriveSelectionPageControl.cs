@@ -17,8 +17,7 @@ namespace SetupWizard.UI.Pages
         private SimpleButton _btnRefreshDrives;
         private TextEdit _txtRootFolder;
         private LabelControl _lblIisWwwRootPath;
-        private LabelControl _lblAtharAdminPortalPath;
-        private LabelControl _lblAtharAPIPath;
+        private LabelControl _lblWebAppPaths;
         private LabelControl _lblLogsPath;
         private LabelControl _lblUpgradePath;
         private ProgressBarControl _pbDiskSpace;
@@ -62,13 +61,9 @@ namespace SetupWizard.UI.Pages
                 Appearance = { Font = new Font("Consolas", 9.5f), ForeColor = Color.FromArgb(79, 0, 140) }
             };
 
-            _lblAtharAdminPortalPath = new LabelControl
+            _lblWebAppPaths = new LabelControl
             {
-                Appearance = { Font = new Font("Consolas", 9.5f), ForeColor = Color.FromArgb(79, 0, 140) }
-            };
-
-            _lblAtharAPIPath = new LabelControl
-            {
+                AutoSizeMode = LabelAutoSizeMode.Vertical,
                 Appearance = { Font = new Font("Consolas", 9.5f), ForeColor = Color.FromArgb(79, 0, 140) }
             };
 
@@ -87,7 +82,7 @@ namespace SetupWizard.UI.Pages
 
             var lblHeader = new LabelControl
             {
-                Text = "Select the drive where the two web apps, two Windows services, Logs folder, and Upgrade Files folder will be created:",
+                Text = "Select the drive where the web apps, Windows services, Logs folder, and Upgrade Files folder will be created:",
                 AutoSizeMode = LabelAutoSizeMode.Vertical,
                 Appearance = { Font = new Font("Segoe UI", 9.5f) }
             };
@@ -107,8 +102,7 @@ namespace SetupWizard.UI.Pages
 
             var previewGroup = root.AddGroup("Target Deployment Paths");
             previewGroup.AddItem("IIS WWW Root Folder:", _lblIisWwwRootPath);
-            previewGroup.AddItem(".NET Framework 4.8 App (Port 443):", _lblAtharAdminPortalPath);
-            previewGroup.AddItem(".NET Core 8 App (Port 440):", _lblAtharAPIPath);
+            previewGroup.AddItem("Web Apps:", _lblWebAppPaths);
             previewGroup.AddItem("Logs Folder:", _lblLogsPath);
             previewGroup.AddItem("Upgrade Files Folder:", _lblUpgradePath);
 
@@ -188,8 +182,8 @@ namespace SetupWizard.UI.Pages
             _lblDiskInfo.Text = $"Free space on {selected.RootName}: {selected.FreeGb:F2} GB / {selected.TotalGb:F2} GB";
 
             _lblIisWwwRootPath.Text = _state.IisWwwRootPath;
-            _lblAtharAdminPortalPath.Text = _state.AtharAdminPortalTargetPath;
-            _lblAtharAPIPath.Text = _state.AtharAPITargetPath;
+            _lblWebAppPaths.Text = string.Join(Environment.NewLine,
+                System.Linq.Enumerable.Select(_state.Config.Apps, a => $"{_state.GetWebAppTargetPath(a)}  ({a.RuntimeLabel}, port {a.Port})"));
             _lblLogsPath.Text = _state.LogsFolderPath;
             _lblUpgradePath.Text = _state.UpgradeFolderPath;
 

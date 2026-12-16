@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using SetupWizard.Services;
 
 namespace SetupWizard.Models
@@ -16,14 +17,14 @@ namespace SetupWizard.Models
         public bool RemoveDataFoldersOnUninstall { get; set; } = false;
 
         // Selective Update Flags (all true on FreshInstall; user-selectable on Update)
-        public bool UpdatePortal { get; set; } = true;
-        public bool UpdateApi { get; set; } = true;
+        public HashSet<string> SelectedWebAppsToUpdate { get; set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public bool UpdateDatabase { get; set; } = true;
         public bool UpdateDotNetCore { get; set; } = true;
         public HashSet<string> SelectedServicesToUpdate { get; set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        public bool ShouldDeployPortal => Mode != InstallMode.Update || UpdatePortal;
-        public bool ShouldDeployApi => Mode != InstallMode.Update || UpdateApi;
+        public bool ShouldDeployWebApp(WebAppConfig app) =>
+            Mode != InstallMode.Update || SelectedWebAppsToUpdate.Contains(app.Key);
+        public bool AnyWebAppToDeploy => Config.Apps.Any(ShouldDeployWebApp);
         public bool ShouldRunDatabaseUpdate => Mode != InstallMode.Update || UpdateDatabase;
         public bool ShouldUpdateDotNetCore => Mode != InstallMode.Update || UpdateDotNetCore;
         public bool ShouldDeployService(string serviceName) =>
@@ -34,19 +35,23 @@ namespace SetupWizard.Models
         public bool NeedsIis { get; set; }
         public bool NeedsDotNet48 { get; set; }
         public bool NeedsUrlRewrite { get; set; }
-        public bool NeedsDotNet8Hosting { get; set; }
+        public bool NeedsAspNetCoreHosting { get; set; }
+        public bool NeedsWebSockets { get; set; }
 
         // Drive & Target Folders
         public string SelectedDrive { get; set; } = "C:\\";
         public string RootFolderName { get; set; } = "AtharEnterpriseSuite";
-        public string AtharAdminPortalSiteName { get; set; } = "AtharAdminPortalWebSite";
-        public string AtharAPISiteName { get; set; } = "AtharAPIWebSite";
+
+        /// <summary>IIS site name per web app key (editable on the IIS page; defaults from config, or from the existing installation).</summary>
+        public Dictionary<string, string> SiteNames { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        public string GetSiteName(WebAppConfig app) =>
+            SiteNames.TryGetValue(app.Key, out string name) && !string.IsNullOrWhiteSpace(name) ? name : app.SiteName;
 
         public string RootInstallPath => Path.Combine(SelectedDrive, RootFolderName);
         public string IisRootPath => Path.Combine(SelectedDrive, Config.IisRootFolderName);
         public string IisWwwRootPath => Path.Combine(IisRootPath, Config.IisWwwRootFolderName);
-        public string AtharAdminPortalTargetPath => Path.Combine(IisWwwRootPath, Config.AtharAdminPortal.SubFolder);
-        public string AtharAPITargetPath => Path.Combine(IisWwwRootPath, Config.AtharAPI.SubFolder);
+        public string GetWebAppTargetPath(WebAppConfig app) => Path.Combine(IisWwwRootPath, app.SubFolder);
         public string LogsFolderPath => Path.Combine(RootInstallPath, Config.LogsFolderName);
         public string UpgradeFolderPath => Path.Combine(RootInstallPath, Config.UpgradeFolderName);
 
@@ -85,6 +90,9 @@ namespace SetupWizard.Models
         public bool IsTwoServerDeployment { get; set; } = false;
         public string OtherServerIp { get; set; } = string.Empty;
 
+        // DLP server (only when Config.Dlp is set)
+        public DlpSettings Dlp { get; set; } = new DlpSettings();
+
         // Execution Output
         public bool InstallationSucceeded { get; set; }
         public SetupLogger Logger { get; set; }
@@ -95,8 +103,9 @@ namespace SetupWizard.Models
         public void ApplyDefaultsFromConfig()
         {
             RootFolderName = Config.DefaultRootFolder;
-            AtharAdminPortalSiteName = Config.AtharAdminPortal.SiteName;
-            AtharAPISiteName = Config.AtharAPI.SiteName;
+            SiteNames.Clear();
+            foreach (var app in Config.Apps)
+                SiteNames[app.Key] = app.SiteName;
             DbServer = Config.DefaultDatabase.Server;
             DbPort = Config.DefaultDatabase.Port;
             DbName = Config.DefaultDatabase.DatabaseName;
@@ -114,10 +123,11 @@ namespace SetupWizard.Models
                 SelectedDrive = info.SelectedDrive;
             if (!string.IsNullOrWhiteSpace(info.RootFolderName))
                 RootFolderName = info.RootFolderName;
-            if (!string.IsNullOrWhiteSpace(info.AtharAdminPortalSiteName))
-                AtharAdminPortalSiteName = info.AtharAdminPortalSiteName;
-            if (!string.IsNullOrWhiteSpace(info.AtharAPISiteName))
-                AtharAPISiteName = info.AtharAPISiteName;
+            foreach (var kvp in info.SiteNames)
+            {
+                if (!string.IsNullOrWhiteSpace(kvp.Value))
+                    SiteNames[kvp.Key] = kvp.Value;
+            }
             if (!string.IsNullOrWhiteSpace(info.DbServer))
                 DbServer = info.DbServer;
             if (info.DbPort > 0)
@@ -133,6 +143,67 @@ namespace SetupWizard.Models
             if (!string.IsNullOrWhiteSpace(info.OtherServerIp))
                 OtherServerIp = info.OtherServerIp;
         }
+    }
+
+    public class DlpSettings
+    {
+        /// <summary>"OnPrem" (one customer tenant + its admin) or "Saas" (platform operator; tenants are created in the panel).</summary>
+        public string Mode { get; set; } = "OnPrem";
+
+        public string TenantName { get; set; } = string.Empty;
+        public string TenantSubdomain { get; set; } = string.Empty;
+        public string AdminUserName { get; set; } = "admin";
+        public string AdminEmail { get; set; } = string.Empty;
+
+        /// <summary>Only passed to the bootstrap process environment; never written to disk.</summary>
+        public string AdminPassword { get; set; } = string.Empty;
+
+        /// <summary>Host name devices use for the Agent API; must be in the SSL certificate. Empty = this computer's FQDN.</summary>
+        public string AgentHostName { get; set; } = string.Empty;
+
+        /// <summary>Write the SSL certificate's key pin into enrollment tokens (needed when devices don't trust its CA).</summary>
+        public bool PinServerCertificate { get; set; } = true;
+
+        /// <summary>Existing data protection certificate (LocalMachine\My). Empty = create one.</summary>
+        public string DataProtectionThumbprint { get; set; } = string.Empty;
+
+        /// <summary>Password for the PFX backup of a newly created data protection certificate.</summary>
+        public string DataProtectionBackupPassword { get; set; } = string.Empty;
+
+        public bool IsSaas => string.Equals(Mode, "Saas", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Returns an error message, or null. On update the admin password may stay empty (migrations only).</summary>
+        public string Validate(bool isUpdate)
+        {
+            bool createAccounts = !isUpdate || !string.IsNullOrEmpty(AdminPassword);
+            if (createAccounts)
+            {
+                if (!IsSaas && string.IsNullOrWhiteSpace(TenantName))
+                    return "Enter the organization (tenant) name.";
+                if (!IsSaas && !string.IsNullOrWhiteSpace(TenantSubdomain) &&
+                    !System.Text.RegularExpressions.Regex.IsMatch(TenantSubdomain.Trim(), "^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$"))
+                    return "The tenant code may contain letters, digits and '-' only (max 63 characters).";
+                if (string.IsNullOrWhiteSpace(AdminUserName))
+                    return "Enter the administrator user name.";
+                if (string.IsNullOrWhiteSpace(AdminEmail) || !AdminEmail.Contains("@"))
+                    return "Enter a valid administrator e-mail address.";
+                if ((AdminPassword ?? string.Empty).Length < 12)
+                    return "The administrator password must be at least 12 characters.";
+            }
+
+            if (!string.IsNullOrWhiteSpace(AgentHostName) && Uri.CheckHostName(AgentHostName.Trim()) == UriHostNameType.Unknown)
+                return "The agent host name is not a valid DNS name or IP address.";
+
+            if (!isUpdate && string.IsNullOrWhiteSpace(DataProtectionThumbprint) && (DataProtectionBackupPassword ?? string.Empty).Length < 12)
+                return "Enter a backup password (at least 12 characters) for the new data protection certificate.";
+
+            return null;
+        }
+
+        // Results
+        public string ResolvedDataProtectionThumbprint { get; set; } = string.Empty;
+        public string ServerPin { get; set; } = string.Empty;
+        public string DataProtectionBackupPath { get; set; } = string.Empty;
     }
 
     public class CertificateOption

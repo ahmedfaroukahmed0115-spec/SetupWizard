@@ -157,6 +157,20 @@ Use **Semantic Versioning** (`Major.Minor.Patch`, e.g., `1.2.0`) for both `Produ
 
 ---
 
+### 4.1 Web Apps as a List and the DLP Server Bundle
+`installer.config.json` may list any number of IIS sites under `WebApps` (see `HANDOFF.md` for every field). Without `WebApps` the legacy `AtharAdminPortal` + `AtharAPI` pair is used unchanged.
+
+For the DLP server, start from `samples/dlp-server.installer.config.json`:
+
+```text
+Payloads\Dlp.Api.Admin\      dotnet publish src/Dlp.Api.Admin -c Release -r win-x64   (control panel + Admin API)
+Payloads\Dlp.Api.Agent\      dotnet publish src/Dlp.Api.Agent -c Release -r win-x64   (device API, mTLS + SignalR)
+Payloads\Dlp.Worker\         dotnet publish src/Dlp.Worker -c Release -r win-x64      (Windows service)
+Prerequisites\dotnet-hosting-10.0-win.exe                                              (ASP.NET Core 10 Hosting Bundle)
+```
+
+The `Dlp` section adds the "DLP Server Settings" page (on-prem tenant + admin, or SaaS platform operator; agent host name and TLS pin; data protection certificate). Database migrations and the first accounts are applied by `Dlp.Api.Admin.exe --bootstrap-only`, so no SQL scripts are needed. Keep the PFX backup written to `<Root>\Backup` offline: without that certificate the tenant signing keys in the database cannot be decrypted.
+
 ## 5. How to Release Updates (Zero Recompilation Needed)
 
 You **do not need to recompile `SetupWizard.exe`** when shipping updates to your applications, services, database, or `.NET Core` runtime. Simply update the bundle folder:

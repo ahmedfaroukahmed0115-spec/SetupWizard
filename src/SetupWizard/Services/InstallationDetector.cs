@@ -24,10 +24,9 @@ namespace SetupWizard.Services
         public string InstalledAt { get; set; } = string.Empty;
         public string SelectedDrive { get; set; } = string.Empty;
         public string RootFolderName { get; set; } = string.Empty;
-        public string AtharAdminPortalSiteName { get; set; } = string.Empty;
-        public string AtharAPISiteName { get; set; } = string.Empty;
-        public string AtharAdminPortalPath { get; set; } = string.Empty;
-        public string AtharAPIPath { get; set; } = string.Empty;
+        /// <summary>Per web app key. Registry values are named {Key}SiteName / {Key}Path (same names older receipts used).</summary>
+        public Dictionary<string, string> SiteNames { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> AppPaths { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public string LogsFolderPath { get; set; } = string.Empty;
         public string UpgradeFolderPath { get; set; } = string.Empty;
         public string DbServer { get; set; } = string.Empty;
@@ -82,10 +81,11 @@ namespace SetupWizard.Services
                         info.InstalledAt = key.GetValue("InstalledAt") as string ?? string.Empty;
                         info.SelectedDrive = key.GetValue("SelectedDrive") as string ?? string.Empty;
                         info.RootFolderName = key.GetValue("RootFolderName") as string ?? string.Empty;
-                        info.AtharAdminPortalSiteName = key.GetValue("AtharAdminPortalSiteName") as string ?? config.AtharAdminPortal.SiteName;
-                        info.AtharAPISiteName = key.GetValue("AtharAPISiteName") as string ?? config.AtharAPI.SiteName;
-                        info.AtharAdminPortalPath = key.GetValue("AtharAdminPortalPath") as string ?? string.Empty;
-                        info.AtharAPIPath = key.GetValue("AtharAPIPath") as string ?? string.Empty;
+                        foreach (var app in config.Apps)
+                        {
+                            info.SiteNames[app.Key] = key.GetValue(app.Key + "SiteName") as string ?? app.SiteName;
+                            info.AppPaths[app.Key] = key.GetValue(app.Key + "Path") as string ?? string.Empty;
+                        }
                         info.LogsFolderPath = key.GetValue("LogsFolderPath") as string ?? string.Empty;
                         info.UpgradeFolderPath = key.GetValue("UpgradeFolderPath") as string ?? string.Empty;
                         info.DbServer = key.GetValue("DbServer") as string ?? string.Empty;
@@ -159,33 +159,21 @@ namespace SetupWizard.Services
 
             // 2. Check live IIS sites via applicationHost.config (fast, no PowerShell needed)
             var iisSites = ReadIisSitesFromConfig();
-            string portalSiteName = string.IsNullOrWhiteSpace(info.AtharAdminPortalSiteName)
-                ? config.AtharAdminPortal.SiteName
-                : info.AtharAdminPortalSiteName;
-            string apiSiteName = string.IsNullOrWhiteSpace(info.AtharAPISiteName)
-                ? config.AtharAPI.SiteName
-                : info.AtharAPISiteName;
-
-            if (iisSites.TryGetValue(portalSiteName, out string portalPath))
+            foreach (var app in config.Apps)
             {
-                info.IsInstalled = true;
-                info.AtharAdminPortalSiteName = portalSiteName;
-                if (string.IsNullOrWhiteSpace(info.AtharAdminPortalPath))
-                    info.AtharAdminPortalPath = portalPath;
-                if (string.IsNullOrWhiteSpace(info.SelectedDrive) && !string.IsNullOrWhiteSpace(portalPath))
-                    info.SelectedDrive = Path.GetPathRoot(portalPath);
-                info.DetectedComponents.Add($"IIS Website: {portalSiteName} ({portalPath})");
-            }
+                string siteName = info.SiteNames.TryGetValue(app.Key, out string saved) && !string.IsNullOrWhiteSpace(saved)
+                    ? saved
+                    : app.SiteName;
+                if (!iisSites.TryGetValue(siteName, out string sitePath))
+                    continue;
 
-            if (iisSites.TryGetValue(apiSiteName, out string apiPath))
-            {
                 info.IsInstalled = true;
-                info.AtharAPISiteName = apiSiteName;
-                if (string.IsNullOrWhiteSpace(info.AtharAPIPath))
-                    info.AtharAPIPath = apiPath;
-                if (string.IsNullOrWhiteSpace(info.SelectedDrive) && !string.IsNullOrWhiteSpace(apiPath))
-                    info.SelectedDrive = Path.GetPathRoot(apiPath);
-                info.DetectedComponents.Add($"IIS Website: {apiSiteName} ({apiPath})");
+                info.SiteNames[app.Key] = siteName;
+                if (!info.AppPaths.TryGetValue(app.Key, out string knownPath) || string.IsNullOrWhiteSpace(knownPath))
+                    info.AppPaths[app.Key] = sitePath;
+                if (string.IsNullOrWhiteSpace(info.SelectedDrive) && !string.IsNullOrWhiteSpace(sitePath))
+                    info.SelectedDrive = Path.GetPathRoot(sitePath);
+                info.DetectedComponents.Add($"IIS Website: {siteName} ({sitePath})");
             }
 
             // 3. Check installed Windows Services
@@ -226,10 +214,11 @@ namespace SetupWizard.Services
                 }
             }
 
-            if (state.ShouldDeployPortal)
-                versions["AtharAdminPortal"] = state.Config.AtharAdminPortal.Version ?? state.Config.ProductVersion;
-            if (state.ShouldDeployApi)
-                versions["AtharAPI"] = state.Config.AtharAPI.Version ?? state.Config.ProductVersion;
+            foreach (var app in state.Config.Apps)
+            {
+                if (state.ShouldDeployWebApp(app))
+                    versions[app.Key] = app.Version ?? state.Config.ProductVersion;
+            }
             if (state.ShouldRunDatabaseUpdate)
                 versions["Database"] = state.Config.DatabaseScripts.Version ?? state.Config.ProductVersion;
 
@@ -258,10 +247,11 @@ namespace SetupWizard.Services
                 key.SetValue("InstalledAt", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
                 key.SetValue("SelectedDrive", state.SelectedDrive ?? string.Empty);
                 key.SetValue("RootFolderName", state.RootFolderName ?? string.Empty);
-                key.SetValue("AtharAdminPortalSiteName", state.AtharAdminPortalSiteName ?? string.Empty);
-                key.SetValue("AtharAPISiteName", state.AtharAPISiteName ?? string.Empty);
-                key.SetValue("AtharAdminPortalPath", state.AtharAdminPortalTargetPath ?? string.Empty);
-                key.SetValue("AtharAPIPath", state.AtharAPITargetPath ?? string.Empty);
+                foreach (var app in state.Config.Apps)
+                {
+                    key.SetValue(app.Key + "SiteName", state.GetSiteName(app) ?? string.Empty);
+                    key.SetValue(app.Key + "Path", state.GetWebAppTargetPath(app) ?? string.Empty);
+                }
                 key.SetValue("LogsFolderPath", state.LogsFolderPath ?? string.Empty);
                 key.SetValue("UpgradeFolderPath", state.UpgradeFolderPath ?? string.Empty);
                 key.SetValue("DbServer", state.DbServer ?? string.Empty);
@@ -332,9 +322,7 @@ namespace SetupWizard.Services
                     ?? Path.Combine(state.BaseDirectory, "SetupWizard.exe");
 
                 int estimatedKb = ComputeEstimatedSizeKb(
-                    state.AtharAdminPortalTargetPath,
-                    state.AtharAPITargetPath,
-                    state.RootInstallPath);
+                    state.Config.Apps.Select(state.GetWebAppTargetPath).Concat(new[] { state.RootInstallPath }).ToArray());
 
                 using (var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
                 using (var arpKey = baseKey.CreateSubKey(arpPath))
@@ -343,7 +331,7 @@ namespace SetupWizard.Services
 
                     arpKey.SetValue("DisplayName", state.Config.ProductName ?? "Athar Enterprise Suite");
                     arpKey.SetValue("DisplayVersion", state.Config.ProductVersion ?? "1.0.0");
-                    arpKey.SetValue("Publisher", "sirar by stc");
+                    arpKey.SetValue("Publisher", state.Config.Publisher ?? string.Empty);
                     arpKey.SetValue("InstallLocation", state.RootInstallPath ?? string.Empty);
                     arpKey.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
                     arpKey.SetValue("DisplayIcon", !string.IsNullOrWhiteSpace(iconFilePath) && File.Exists(iconFilePath) ? iconFilePath : exePath);

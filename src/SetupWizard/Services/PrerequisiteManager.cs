@@ -51,9 +51,26 @@ namespace SetupWizard.Services
                     Details = iisDetail
                 });
 
-                bool net48Ok = IsDotNet48Installed(out string net48Detail);
+                if (state.Config.NeedsWebSockets)
+                {
+                    bool wsOk = IsIisWebSocketsInstalled(out string wsDetail);
+                    state.NeedsWebSockets = !wsOk;
+                    items.Add(new CheckItem
+                    {
+                        Key = "WebSockets",
+                        Category = "Web Server",
+                        Name = "IIS WebSocket Protocol",
+                        Status = wsOk ? CheckStatus.Installed : CheckStatus.MissingWillInstall,
+                        Details = wsDetail
+                    });
+                }
+
+                bool net48Ok = !state.Config.NeedsDotNet48 || IsDotNet48Installed(out _);
                 state.NeedsDotNet48 = !net48Ok;
-                items.Add(new CheckItem
+                if (state.Config.NeedsDotNet48)
+                {
+                    IsDotNet48Installed(out string net48Detail);
+                    items.Add(new CheckItem
                 {
                     Key = "DotNet48",
                     Category = "Runtime",
@@ -61,10 +78,14 @@ namespace SetupWizard.Services
                     Status = net48Ok ? CheckStatus.Installed : CheckStatus.MissingWillInstall,
                     Details = net48Detail
                 });
+                }
 
-                bool rewriteOk = IsUrlRewriteInstalled(out string rewriteDetail);
+                bool rewriteOk = !state.Config.Prerequisites.RequireUrlRewrite || IsUrlRewriteInstalled(out _);
                 state.NeedsUrlRewrite = !rewriteOk;
-                items.Add(new CheckItem
+                if (state.Config.Prerequisites.RequireUrlRewrite)
+                {
+                    IsUrlRewriteInstalled(out string rewriteDetail);
+                    items.Add(new CheckItem
                 {
                     Key = "UrlRewrite",
                     Category = "IIS Module",
@@ -72,15 +93,22 @@ namespace SetupWizard.Services
                     Status = rewriteOk ? CheckStatus.Installed : CheckStatus.MissingWillInstall,
                     Details = rewriteDetail
                 });
+                }
+
+                if (!state.Config.NeedsAspNetCoreHosting)
+                {
+                    state.NeedsAspNetCoreHosting = false;
+                    return items;
+                }
 
                 string minCoreVersion = state.Config.Prerequisites.DotNetCoreMinVersion ?? "8.0.0";
                 bool hostingOk = IsDotNetCoreHostingBundleInstalled(minCoreVersion, out _, out string hostingDetail);
-                state.NeedsDotNet8Hosting = !hostingOk;
+                state.NeedsAspNetCoreHosting = !hostingOk;
                 items.Add(new CheckItem
                 {
-                    Key = "DotNet8Hosting",
+                    Key = "AspNetCoreHosting",
                     Category = "Runtime",
-                    Name = $".NET Core Hosting Bundle (>= {minCoreVersion})",
+                    Name = $"ASP.NET Core Hosting Bundle (>= {minCoreVersion})",
                     Status = hostingOk ? CheckStatus.Installed : CheckStatus.MissingWillInstall,
                     Details = hostingDetail
                 });
@@ -151,6 +179,16 @@ namespace SetupWizard.Services
             {
                 details = $"IIS check error: {ex.Message}";
                 return false;
+            }
+        }
+
+        public static bool IsIisWebSocketsInstalled(out string details)
+        {
+            using (var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\InetStp\Components"))
+            {
+                bool ok = key != null && Convert.ToInt32(key.GetValue("WebSockets", 0)) == 1;
+                details = ok ? "Installed." : "IIS WebSocket Protocol is not enabled (needed for real-time agent connections).";
+                return ok;
             }
         }
 
@@ -257,11 +295,13 @@ namespace SetupWizard.Services
                 log(".NET Framework 4.8 is already installed. Skipping.");
             }
 
-            // 2. IIS & ASP.NET 4.8 Windows Features via DISM
-            if (state.NeedsIis)
+            // 2. IIS & ASP.NET 4.8 Windows Features via DISM (+ WebSocket Protocol when an app needs it)
+            if (state.NeedsIis || state.NeedsWebSockets)
             {
-                log("Enabling IIS and required ASP.NET 4.8 Windows Features via DISM...");
-                string featureArgs = string.Join(" ", RequiredIisFeatures.Select(f => $"/FeatureName:{f}"));
+                log("Enabling IIS and required Windows Features via DISM...");
+                var features = state.NeedsIis ? RequiredIisFeatures.ToList() : new List<string> { "IIS-WebServerRole", "IIS-WebServer" };
+                if (state.Config.NeedsWebSockets) features.Add("IIS-WebSockets");
+                string featureArgs = string.Join(" ", features.Distinct(StringComparer.OrdinalIgnoreCase).Select(f => $"/FeatureName:{f}"));
                 string dismArgs = $"/Online /Enable-Feature {featureArgs} /All /NoRestart";
 
                 var res = await ProcessRunner.RunAsync("dism.exe", dismArgs, log, cancellationToken).ConfigureAwait(false);
@@ -305,10 +345,11 @@ namespace SetupWizard.Services
             }
 
             // 4. .NET Core Hosting Bundle (fresh install if missing, or update if selected / below min version)
-            bool installCoreHosting = state.NeedsDotNet8Hosting || (state.Mode == InstallMode.Update && state.UpdateDotNetCore);
+            bool installCoreHosting = state.Config.NeedsAspNetCoreHosting &&
+                (state.NeedsAspNetCoreHosting || (state.Mode == InstallMode.Update && state.UpdateDotNetCore));
             if (installCoreHosting)
             {
-                string hostingExe = Path.Combine(prereqDir, state.Config.Prerequisites.DotNet8HostingBundleInstaller);
+                string hostingExe = Path.Combine(prereqDir, state.Config.Prerequisites.HostingBundleInstaller);
                 if (!File.Exists(hostingExe))
                 {
                     throw new FileNotFoundException(
