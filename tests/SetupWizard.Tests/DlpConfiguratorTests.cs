@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using SetupWizard.Models;
 using SetupWizard.Services;
@@ -104,6 +105,50 @@ namespace SetupWizard.Tests
             var w = JObject.Parse(File.ReadAllText(worker));
             Assert.Equal("LocalMachine", (string)w["DataProtection"]["Certificate"]["StoreLocation"]);
             Assert.Null(w["AgentEndpoint"]);
+
+            // Shared by all three: log upload store and tenant key store. No proxies configured = no header trust.
+            string uploads = DlpConfigurator.ResolveLogUploadPath(state);
+            Assert.EndsWith("LogUploads", uploads);
+            foreach (var o in new[] { a, g, w })
+            {
+                Assert.Equal(uploads, (string)o["Storage"]["LogUploads"]["Path"]);
+                Assert.Equal(50L * 1024 * 1024, (long)o["Storage"]["LogUploads"]["MaxBytes"]);
+                Assert.Equal("DataProtection", (string)o["TenantKeys"]["Store"]);
+            }
+            Assert.False((bool)g["AgentSecurity"]["TrustForwardedClientCertificateHeader"]);
+            Assert.Null(a["AgentSecurity"]);
+        }
+
+        [Fact]
+        public void WriteAppSettings_ScaleOut_TrustsListedProxies_UsesShareAndHsm()
+        {
+            var state = NewDlpState();
+            state.Dlp.ResolvedDataProtectionThumbprint = "ABCDEF";
+            state.Config.Dlp.TrustedProxies = new List<string> { "10.0.0.0/24", " ", "10.0.1.5" };
+            state.Config.Dlp.LogUploadPath = @"\\fs01\dlp-logs";
+            state.Config.Dlp.LogUploadMaxMegabytes = 100;
+            state.Config.Dlp.TenantKeyStore = "cng";
+            state.Config.Dlp.CngProvider = "SafeNet Key Storage Provider";
+
+            string agentDir = state.GetWebAppTargetPath(state.Config.FindApp("DlpAgent"));
+            string agent = WriteJson(agentDir, "{}");
+            WriteJson(state.GetWebAppTargetPath(state.Config.FindApp("DlpAdmin")), "{}");
+            WriteJson(state.GetServiceTargetPath(state.Config.WindowsServices[0]), "{}");
+            File.WriteAllText(Path.Combine(agentDir, "web.config"),
+                @"<?xml version=""1.0"" encoding=""utf-8""?><configuration><location path=""."" inheritInChildApplications=""false""><system.webServer><aspNetCore processPath="".\Dlp.Api.Agent.exe"" /></system.webServer></location></configuration>");
+
+            new DlpConfigurator().WriteAppSettings(state, _ => { });
+
+            var g = JObject.Parse(File.ReadAllText(agent));
+            Assert.True((bool)g["AgentSecurity"]["TrustForwardedClientCertificateHeader"]);
+            Assert.Equal(new[] { "10.0.0.0/24", "10.0.1.5" }, g["AgentSecurity"]["TrustedProxies"].Select(t => (string)t));
+            Assert.Equal(@"\\fs01\dlp-logs", (string)g["Storage"]["LogUploads"]["Path"]);
+            Assert.Equal("Cng", (string)g["TenantKeys"]["Store"]);
+            Assert.Equal("SafeNet Key Storage Provider", (string)g["TenantKeys"]["CngProvider"]);
+
+            var limits = System.Xml.Linq.XDocument.Load(Path.Combine(agentDir, "web.config")).Descendants("requestLimits").Single();
+            Assert.Equal((100L * 1024 * 1024 + 1024 * 1024).ToString(), (string)limits.Attribute("maxAllowedContentLength"));
+            Assert.Equal("location", limits.Parent.Parent.Parent.Parent.Name.LocalName);
         }
 
         [Fact]

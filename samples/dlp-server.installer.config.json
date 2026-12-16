@@ -56,7 +56,12 @@
     "ServiceNames": [ "DlpWorker" ],
     "BootstrapExecutable": "Dlp.Api.Admin.exe",
     "DataProtectionCertSubject": "CN=DLP Data Protection",
-    "DataProtectionCertYears": 20
+    "DataProtectionCertYears": 20,
+    "LogUploadPath": "",
+    "LogUploadMaxMegabytes": 50,
+    "TrustedProxies": [],
+    "TenantKeyStore": "DataProtection",
+    "CngProvider": ""
   },
   "DatabaseScripts": {
     "Version": "1.0.0",

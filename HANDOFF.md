@@ -51,10 +51,11 @@ Shown only when the `Dlp` section exists (`UI/Pages/DlpSettingsPageControl.cs`, 
 1. Data protection certificate (encrypts the key ring that protects tenant signing keys): the given thumbprint, else the newest valid `CN=DLP Data Protection` in `LocalMachine\My`, else a new RSA-3072 CNG certificate (20 years) with a PFX backup in `<Root>\Backup` (Administrators/SYSTEM only; move it offline).
 2. Read access on its private key for the DLP app pools (or the custom service account).
 3. SHA-256 SPKI pin of the SSL certificate (when "pin" is ticked), computed by a small DER reader (net48 has no `ExportSubjectPublicKeyInfo`).
-4. Writes `DataProtection:Certificate`, `AgentEndpoint:PublicUrl` / `TlsPins`, `Bootstrap:Mode` into the Admin/Agent `appsettings.json` and the data protection section into the Worker's.
-5. Runs `Dlp.Api.Admin.exe --bootstrap-only` with `Bootstrap__*` environment variables: EF migrations, roles, and the first on-prem tenant + admin (or SaaS platform operator). The password exists only in that process's environment. On update with an empty password it only migrates.
-6. Optional on-prem Windows sign-in: installs IIS Windows Authentication, enables it next to Anonymous on the Admin site, and writes `WindowsAuth` (members of the given AD group become SuperAdmin).
-7. Recycles the app pools so the sites pick up the new settings.
+4. Creates the log upload folder (`Dlp.LogUploadPath`, default `<Root>\LogUploads`, or a UNC share) with modify rights for the app pools / service account.
+5. Writes `DataProtection:Certificate`, `AgentEndpoint:PublicUrl` / `TlsPins`, `Bootstrap:Mode` into the Admin/Agent `appsettings.json`; `Storage:LogUploads` and `TenantKeys` (HSM via `Dlp.TenantKeyStore=Cng`) into Admin, Agent and Worker; `AgentSecurity:TrustedProxies` into the Agent; IIS `maxAllowedContentLength` into the Agent `web.config`.
+6. Runs `Dlp.Api.Admin.exe --bootstrap-only` with `Bootstrap__*` environment variables: EF migrations, roles, and the first on-prem tenant + admin (or SaaS platform operator). The password exists only in that process's environment. On update with an empty password it only migrates.
+7. Optional on-prem Windows sign-in: installs IIS Windows Authentication, enables it next to Anonymous on the Admin site, and writes `WindowsAuth` (members of the given AD group become SuperAdmin).
+8. Recycles the app pools so the sites pick up the new settings.
 
 Payload layout for the sample: `Payloads\Dlp.Api.Admin`, `Payloads\Dlp.Api.Agent`, `Payloads\Dlp.Worker` (folders or zips of `dotnet publish -c Release -r win-x64`), and `Prerequisites\dotnet-hosting-10.0-win.exe`.
 

@@ -263,6 +263,20 @@ namespace SetupWizard.Models
 
         public string DataProtectionCertSubject { get; set; } = "CN=DLP Data Protection";
         public int DataProtectionCertYears { get; set; } = 20;
+
+        /// <summary>Folder for agent log uploads, shared by the Admin, Agent and Worker. Empty = {install root}\LogUploads. Use a UNC share with several nodes.</summary>
+        public string LogUploadPath { get; set; } = string.Empty;
+
+        public int LogUploadMaxMegabytes { get; set; } = 50;
+
+        /// <summary>Load balancer / ARR addresses (IP or CIDR) that forward the client certificate. Empty = devices connect to IIS directly.</summary>
+        public List<string> TrustedProxies { get; set; } = new List<string>();
+
+        /// <summary>"DataProtection" (default) or "Cng": tenant keys in an HSM vendor's key storage provider.</summary>
+        public string TenantKeyStore { get; set; } = "DataProtection";
+
+        /// <summary>CNG key storage provider name when <see cref="TenantKeyStore"/> is "Cng".</summary>
+        public string CngProvider { get; set; } = string.Empty;
     }
 
     public class DefaultDatabaseConfig

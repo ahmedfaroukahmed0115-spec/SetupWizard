@@ -184,6 +184,59 @@ foreach ($g in @({string.Join(", ", identities.Select(i => $"'{Escape(i)}'"))}))
             return length;
         }
 
+        public static string ResolveLogUploadPath(InstallState state) =>
+            string.IsNullOrWhiteSpace(state.Config.Dlp.LogUploadPath)
+                ? Path.Combine(state.RootInstallPath, "LogUploads")
+                : state.Config.Dlp.LogUploadPath.Trim();
+
+        /// <summary>Creates the log upload folder (local or UNC) and gives the app pools / service accounts modify rights.</summary>
+        public async Task EnsureLogUploadFolderAsync(InstallState state, Action<string> log, CancellationToken cancellationToken)
+        {
+            string path = ResolveLogUploadPath(state);
+            var writers = GetKeyReaders(state);
+            string psScript = $@"
+$ErrorActionPreference = 'Stop'
+New-Item -ItemType Directory -Path '{Escape(path)}' -Force | Out-Null
+foreach ($g in @({string.Join(", ", writers.Select(i => $"'{Escape(i)}'"))})) {{
+    icacls '{Escape(path)}' /grant ""$($g):(OI)(CI)M"" | Out-Null
+    Write-Output ""Granted modify on the log upload folder to $g.""
+}}
+";
+            var res = await ProcessRunner.RunPowerShellAsync(psScript, log, cancellationToken).ConfigureAwait(false);
+            if (res.ExitCode != 0)
+            {
+                if (path.StartsWith(@"\\", StringComparison.Ordinal))
+                    log($"[WARN] Could not prepare the log upload share {path}. Grant the app pool and service accounts modify rights on it manually. {res.StandardError}");
+                else
+                    throw new InvalidOperationException($"Could not prepare the log upload folder {path} (ExitCode={res.ExitCode}). {res.StandardError}");
+            }
+        }
+
+        /// <summary>IIS request limit on the Agent site so log uploads up to the configured size get through.</summary>
+        public static void SetRequestLimit(string webConfigPath, long maxBytes, Action<string> log)
+        {
+            if (!File.Exists(webConfigPath))
+            {
+                log($"[WARN] {webConfigPath} not found; IIS keeps its default 30 MB request limit.");
+                return;
+            }
+            var doc = System.Xml.Linq.XDocument.Load(webConfigPath);
+            var root = doc.Root;
+            var location = root.Element("location");
+            var parent = location ?? root;
+            var limits = Ensure(Ensure(Ensure(Ensure(parent, "system.webServer"), "security"), "requestFiltering"), "requestLimits");
+            limits.SetAttributeValue("maxAllowedContentLength", Math.Min(maxBytes + 1024 * 1024, uint.MaxValue));
+            doc.Save(webConfigPath);
+            log($"Set maxAllowedContentLength in {webConfigPath}.");
+        }
+
+        private static System.Xml.Linq.XElement Ensure(System.Xml.Linq.XElement parent, string name)
+        {
+            var e = parent.Element(name);
+            if (e == null) parent.Add(e = new System.Xml.Linq.XElement(name));
+            return e;
+        }
+
         /// <summary>Writes the DLP settings into the Admin, Agent and Worker appsettings.json (connection strings are handled earlier).</summary>
         public void WriteAppSettings(InstallState state, Action<string> log)
         {
@@ -195,9 +248,17 @@ foreach ($g in @({string.Join(", ", identities.Select(i => $"'{Escape(i)}'"))}))
             {
                 string path = Path.Combine(state.GetWebAppTargetPath(app), "appsettings.json");
                 bool isAdmin = string.Equals(app.Key, cfg.AdminWebAppKey, StringComparison.OrdinalIgnoreCase);
+                bool isAgent = string.Equals(app.Key, cfg.AgentWebAppKey, StringComparison.OrdinalIgnoreCase);
                 PatchJson(path, root =>
                 {
                     SetDataProtection(root, state.Dlp.ResolvedDataProtectionThumbprint);
+                    SetSharedSettings(root, state);
+                    if (isAgent)
+                    {
+                        var proxies = cfg.TrustedProxies.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToArray();
+                        SetPath(root, proxies.Length > 0, "AgentSecurity", "TrustForwardedClientCertificateHeader");
+                        SetPath(root, new JArray(proxies), "AgentSecurity", "TrustedProxies");
+                    }
                     SetPath(root, new JArray(pins), "AgentEndpoint", "TlsPins");
                     SetPath(root, agentUrl, "AgentEndpoint", "PublicUrl");
                     if (isAdmin)
@@ -216,8 +277,27 @@ foreach ($g in @({string.Join(", ", identities.Select(i => $"'{Escape(i)}'"))}))
             foreach (var svc in DlpServices(state))
             {
                 string path = Path.Combine(state.GetServiceTargetPath(svc), "appsettings.json");
-                PatchJson(path, root => SetDataProtection(root, state.Dlp.ResolvedDataProtectionThumbprint), log);
+                PatchJson(path, root =>
+                {
+                    SetDataProtection(root, state.Dlp.ResolvedDataProtectionThumbprint);
+                    SetSharedSettings(root, state);
+                }, log);
             }
+
+            var agentApp = state.Config.FindApp(cfg.AgentWebAppKey);
+            if (agentApp != null)
+                SetRequestLimit(Path.Combine(state.GetWebAppTargetPath(agentApp), "web.config"), (long)cfg.LogUploadMaxMegabytes * 1024 * 1024, log);
+        }
+
+        /// <summary>Settings every DLP host needs to agree on: log upload store and tenant key store.</summary>
+        private static void SetSharedSettings(JObject root, InstallState state)
+        {
+            var cfg = state.Config.Dlp;
+            SetPath(root, ResolveLogUploadPath(state), "Storage", "LogUploads", "Path");
+            SetPath(root, (long)cfg.LogUploadMaxMegabytes * 1024 * 1024, "Storage", "LogUploads", "MaxBytes");
+            bool cng = string.Equals(cfg.TenantKeyStore, "Cng", StringComparison.OrdinalIgnoreCase);
+            SetPath(root, cng ? "Cng" : "DataProtection", "TenantKeys", "Store");
+            if (cng) SetPath(root, cfg.CngProvider, "TenantKeys", "CngProvider");
         }
 
         public static string BuildAgentPublicUrl(InstallState state)

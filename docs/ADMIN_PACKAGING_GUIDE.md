@@ -171,6 +171,15 @@ Prerequisites\dotnet-hosting-10.0-win.exe                                       
 
 The `Dlp` section adds the "DLP Server Settings" page (on-prem tenant + admin, or SaaS platform operator; agent host name and TLS pin; data protection certificate). Database migrations and the first accounts are applied by `Dlp.Api.Admin.exe --bootstrap-only`, so no SQL scripts are needed. Keep the PFX backup written to `<Root>\Backup` offline: without that certificate the tenant signing keys in the database cannot be decrypted.
 
+Scale-out and storage settings (all in the `Dlp` section, written to every DLP host's `appsettings.json`):
+
+| Key | Effect |
+|---|---|
+| `LogUploadPath` | Folder for device log uploads. Empty = `<Root>\LogUploads`. With several servers use the same UNC share on each; the wizard grants the app pools / service account modify rights (on a share it only warns if it can't) |
+| `LogUploadMaxMegabytes` | Upload limit (default 50); also raises IIS `maxAllowedContentLength` in the Agent site's `web.config` |
+| `TrustedProxies` | Load balancer / ARR addresses (IP or CIDR) that terminate TLS and forward the device certificate. Non-empty turns on forwarded-certificate trust for those addresses only |
+| `TenantKeyStore`, `CngProvider` | `Cng` + the HSM vendor's KSP name keeps new tenant keys in the HSM (install the vendor client on every server first) |
+
 ## 5. How to Release Updates (Zero Recompilation Needed)
 
 You **do not need to recompile `SetupWizard.exe`** when shipping updates to your applications, services, database, or `.NET Core` runtime. Simply update the bundle folder:
