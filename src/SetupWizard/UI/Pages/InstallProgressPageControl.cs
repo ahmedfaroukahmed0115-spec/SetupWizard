@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -33,6 +34,7 @@ namespace SetupWizard.UI.Pages
         private readonly ConfigUpdater _configUpdater = new ConfigUpdater();
         private readonly SqlScriptRunner _sqlScriptRunner = new SqlScriptRunner();
         private readonly IisConfigurator _iisConfigurator = new IisConfigurator();
+        private readonly DlpConfigurator _dlpConfigurator = new DlpConfigurator();
         private readonly WindowsServiceManager _serviceManager = new WindowsServiceManager();
 
         private LabelControl _lblCurrentStep;
@@ -136,15 +138,19 @@ namespace SetupWizard.UI.Pages
                 AppendLog($"Target Root:    {state.RootInstallPath}");
                 AppendLog($"Database:       {state.DbServer},{state.DbPort} / {state.DbName} (WindowsAuth={state.DbUseWindowsAuth})");
 
+                bool runDlpStep = state.Config.Dlp != null && (state.Mode != InstallMode.Update || state.AnyWebAppToDeploy);
+                int total = runDlpStep ? 8 : 7;
+
                 // Step 1: Prerequisites (0% -> 25%)
                 await RunStepAsync(
                     stepNumber: 1,
                     stepName: "Prerequisites Installation",
-                    statusText: "Step 1/7: Installing missing prerequisites (IIS, .NET 4.8, URL Rewrite, .NET 8 Hosting)...",
+                    statusText: $"Step 1/{total}: Installing missing prerequisites (IIS, .NET Framework, URL Rewrite, ASP.NET Core Hosting)...",
                     hint: "Verify offline installers exist in the Prerequisites folder and that SetupWizard is running as Administrator.",
                     startPercent: 8,
                     endPercent: 25,
                     state: state,
+                    totalSteps: total,
                     action: async () =>
                     {
                         await _prereqManager.InstallMissingPrerequisitesAsync(state, AppendLog, _cts.Token);
@@ -154,11 +160,12 @@ namespace SetupWizard.UI.Pages
                 await RunStepAsync(
                     stepNumber: 2,
                     stepName: "Support Folders & Payload Deployment",
-                    statusText: "Step 2/7: Creating Logs & Upgrade folders and deploying web apps & services...",
+                    statusText: $"Step 2/{total}: Creating Logs & Upgrade folders and deploying web apps & services...",
                     hint: "Check free disk space, write permissions on the selected drive, and verify all payload files exist in Payloads\\.",
                     startPercent: 30,
                     endPercent: 48,
                     state: state,
+                    totalSteps: total,
                     action: async () =>
                     {
                         await _deploymentService.EnsureSupportFoldersAsync(
@@ -189,76 +196,37 @@ namespace SetupWizard.UI.Pages
 
                         string payloadsDir = Path.Combine(state.BaseDirectory, state.Config.PayloadsFolderName);
 
-                        if (state.ShouldDeployPortal)
+                        foreach (var app in state.Config.Apps)
                         {
-                            bool existedBefore = Directory.Exists(state.AtharAdminPortalTargetPath);
-                            string portalBackup = null;
-                            if (state.Mode == InstallMode.Update)
+                            if (!state.ShouldDeployWebApp(app))
                             {
-                                string oldVer = existingVersions != null && existingVersions.TryGetValue("AtharAdminPortal", out string v) ? v : state.ExistingInstallation?.InstalledVersion;
-                                portalBackup = await _deploymentService.BackupDirectoryAsync(state.AtharAdminPortalTargetPath, state.UpgradeFolderPath, "AtharAdminPortal", oldVer, AppendLog, _cts.Token);
+                                AppendLog($"Skipping {app.Key} deployment (not selected for update).");
+                                continue;
                             }
 
-                            await _deploymentService.DeployPayloadAsync(
-                                payloadsDir,
-                                state.Config.AtharAdminPortal.PayloadName,
-                                state.AtharAdminPortalTargetPath,
-                                AppendLog,
-                                _cts.Token);
-
-                            if (!string.IsNullOrEmpty(portalBackup))
+                            string target = state.GetWebAppTargetPath(app);
+                            bool existedBefore = Directory.Exists(target);
+                            string backup = null;
+                            if (state.Mode == InstallMode.Update)
                             {
-                                string b = portalBackup;
-                                string t = state.AtharAdminPortalTargetPath;
-                                rollback.Register($"Restore AtharAdminPortal from backup", log => _deploymentService.RestoreBackupAsync(b, t, log));
+                                string oldVer = existingVersions != null && existingVersions.TryGetValue(app.Key, out string v) ? v : state.ExistingInstallation?.InstalledVersion;
+                                backup = await _deploymentService.BackupDirectoryAsync(target, state.UpgradeFolderPath, app.Key, oldVer, AppendLog, _cts.Token);
+                            }
+
+                            await _deploymentService.DeployPayloadAsync(payloadsDir, app.PayloadName, target, AppendLog, _cts.Token);
+
+                            if (!string.IsNullOrEmpty(backup))
+                            {
+                                string b = backup;
+                                string key = app.Key;
+                                rollback.Register($"Restore {key} from backup", log => _deploymentService.RestoreBackupAsync(b, target, log));
                             }
                             else if (!existedBefore)
                             {
-                                string t = state.AtharAdminPortalTargetPath;
-                                rollback.Register($"Remove newly deployed folder '{t}'", log => DeleteDirectorySafeAsync(t, log));
+                                rollback.Register($"Remove newly deployed folder '{target}'", log => DeleteDirectorySafeAsync(target, log));
                             }
 
-                            await _deploymentService.GrantIisPermissionsAsync(state.AtharAdminPortalTargetPath, AppendLog, _cts.Token, serviceUser);
-                        }
-                        else
-                        {
-                            AppendLog("Skipping AtharAdminPortal deployment (not selected for update).");
-                        }
-
-                        if (state.ShouldDeployApi)
-                        {
-                            bool existedBefore = Directory.Exists(state.AtharAPITargetPath);
-                            string apiBackup = null;
-                            if (state.Mode == InstallMode.Update)
-                            {
-                                string oldVer = existingVersions != null && existingVersions.TryGetValue("AtharAPI", out string v) ? v : state.ExistingInstallation?.InstalledVersion;
-                                apiBackup = await _deploymentService.BackupDirectoryAsync(state.AtharAPITargetPath, state.UpgradeFolderPath, "AtharAPI", oldVer, AppendLog, _cts.Token);
-                            }
-
-                            await _deploymentService.DeployPayloadAsync(
-                                payloadsDir,
-                                state.Config.AtharAPI.PayloadName,
-                                state.AtharAPITargetPath,
-                                AppendLog,
-                                _cts.Token);
-
-                            if (!string.IsNullOrEmpty(apiBackup))
-                            {
-                                string b = apiBackup;
-                                string t = state.AtharAPITargetPath;
-                                rollback.Register($"Restore AtharAPI from backup", log => _deploymentService.RestoreBackupAsync(b, t, log));
-                            }
-                            else if (!existedBefore)
-                            {
-                                string t = state.AtharAPITargetPath;
-                                rollback.Register($"Remove newly deployed folder '{t}'", log => DeleteDirectorySafeAsync(t, log));
-                            }
-
-                            await _deploymentService.GrantIisPermissionsAsync(state.AtharAPITargetPath, AppendLog, _cts.Token, serviceUser);
-                        }
-                        else
-                        {
-                            AppendLog("Skipping AtharAPI deployment (not selected for update).");
+                            await _deploymentService.GrantIisPermissionsAsync(target, AppendLog, _cts.Token, serviceUser);
                         }
 
                         foreach (var svc in state.Config.WindowsServices)
@@ -307,11 +275,12 @@ namespace SetupWizard.UI.Pages
                 await RunStepAsync(
                     stepNumber: 3,
                     stepName: "Configuration Files & Token Replacement",
-                    statusText: "Step 3/7: Replacing tokens & updating web.config, appsettings.json, and service configs...",
+                    statusText: $"Step 3/{total}: Replacing tokens & updating web.config, appsettings.json, and service configs...",
                     hint: "Verify web.config, appsettings.json, and service *.exe.config are valid XML/JSON and not locked by another process.",
                     startPercent: 52,
                     endPercent: 60,
                     state: state,
+                    totalSteps: total,
                     action: () =>
                     {
                         string connStr = SqlConnectionTester.BuildConnectionString(
@@ -325,46 +294,40 @@ namespace SetupWizard.UI.Pages
 
                         var tokens = ConfigUpdater.BuildTokenMap(state);
 
-                        if (state.ShouldDeployPortal)
+                        foreach (var app in state.Config.Apps)
                         {
-                            string portalWebConfig = Path.Combine(state.AtharAdminPortalTargetPath, "web.config");
+                            if (!state.ShouldDeployWebApp(app))
+                                continue;
+
+                            bool isJson = app.Runtime == WebAppRuntime.AspNetCore;
+                            string configFile = Path.Combine(state.GetWebAppTargetPath(app), app.ConfigFileName);
                             _configUpdater.UpdateConfigFileHybrid(
-                                portalWebConfig,
-                                isJson: false,
+                                configFile,
+                                isJson,
                                 connStr,
-                                state.Config.AtharAdminPortal.ConnectionStringNames,
+                                app.ConnectionStringNames,
                                 tokens,
                                 AppendLog);
 
-                            var (appliedValKey, appliedDecKey) = _configUpdater.EnsureStaticMachineKey(
-                                portalWebConfig,
-                                AppendLog,
-                                preserveExisting: state.Mode == InstallMode.Update,
-                                overrideKey: state.ImportedMachineKey);
-
-                            state.AppliedMachineKey = new MachineKeyData
+                            if (app.UseMachineKey && !isJson)
                             {
-                                ValidationKey = appliedValKey,
-                                DecryptionKey = appliedDecKey,
-                                Validation = state.ImportedMachineKey?.Validation ?? "HMACSHA256",
-                                Decryption = state.ImportedMachineKey?.Decryption ?? "AES"
-                            };
+                                var (appliedValKey, appliedDecKey) = _configUpdater.EnsureStaticMachineKey(
+                                    configFile,
+                                    AppendLog,
+                                    preserveExisting: state.Mode == InstallMode.Update,
+                                    // Several .NET Framework apps on a fresh install share one key.
+                                    overrideKey: state.ImportedMachineKey ?? (state.Mode == InstallMode.Update ? null : state.AppliedMachineKey));
 
-                            _configUpdater.ApplyTopologySettings(portalWebConfig, isJson: false, state, AppendLog);
-                        }
+                                state.AppliedMachineKey = new MachineKeyData
+                                {
+                                    ValidationKey = appliedValKey,
+                                    DecryptionKey = appliedDecKey,
+                                    Validation = state.ImportedMachineKey?.Validation ?? "HMACSHA256",
+                                    Decryption = state.ImportedMachineKey?.Decryption ?? "AES"
+                                };
+                            }
 
-                        if (state.ShouldDeployApi)
-                        {
-                            string apiAppSettings = Path.Combine(state.AtharAPITargetPath, "appsettings.json");
-                            _configUpdater.UpdateConfigFileHybrid(
-                                apiAppSettings,
-                                isJson: true,
-                                connStr,
-                                state.Config.AtharAPI.ConnectionStringNames,
-                                tokens,
-                                AppendLog);
-
-                            _configUpdater.ApplyTopologySettings(apiAppSettings, isJson: true, state, AppendLog);
+                            _configUpdater.ApplyTopologySettings(configFile, isJson, state, AppendLog);
                         }
 
                         foreach (var svc in state.Config.WindowsServices)
@@ -405,11 +368,12 @@ namespace SetupWizard.UI.Pages
                 await RunStepAsync(
                     stepNumber: 4,
                     stepName: "Database SQL Scripts Execution",
-                    statusText: "Step 4/7: Executing database SQL script(s)...",
+                    statusText: $"Step 4/{total}: Executing database SQL script(s)...",
                     hint: "Verify SQL Server is reachable, credentials have DDL permissions, and Payloads\\Database\\*.sql scripts are valid.",
                     startPercent: 64,
                     endPercent: 72,
                     state: state,
+                    totalSteps: total,
                     action: async () =>
                     {
                         if (!state.ShouldRunDatabaseUpdate)
@@ -424,11 +388,12 @@ namespace SetupWizard.UI.Pages
                 await RunStepAsync(
                     stepNumber: 5,
                     stepName: "IIS Folders, HTTPS Sites & SSL Certificate",
-                    statusText: "Step 5/7: Configuring IIS folders, HTTPS Websites (Port 443 & Port 440), and App Pool identities...",
-                    hint: "Verify IIS WebAdministration module is installed, ports 443/440 are not blocked, and the SSL certificate is valid.",
+                    statusText: $"Step 5/{total}: Configuring IIS folders, HTTPS websites, and App Pool identities...",
+                    hint: "Verify IIS WebAdministration module is installed, the configured ports are not blocked, and the SSL certificate is valid.",
                     startPercent: 76,
                     endPercent: 86,
                     state: state,
+                    totalSteps: total,
                     action: async () =>
                     {
                         if (state.HasCustomServiceAccount)
@@ -458,15 +423,52 @@ namespace SetupWizard.UI.Pages
                         }
                     });
 
-                // Step 6: Install 2 Windows Services (86% -> 96%)
+                // Step 6 (DLP server only): data protection certificate, agent endpoint + pin, bootstrap
+                if (runDlpStep)
+                {
+                    await RunStepAsync(
+                        stepNumber: 6,
+                        stepName: "DLP Server Settings & Database Bootstrap",
+                        statusText: $"Step 6/{total}: Configuring the data protection certificate, agent endpoint, and first administrator...",
+                        hint: "Check the certificate store, that SQL Server is reachable with the configured credentials, and the bootstrap output above.",
+                        startPercent: 86,
+                        endPercent: 90,
+                        state: state,
+                        totalSteps: total,
+                        action: async () =>
+                        {
+                            await _dlpConfigurator.EnsureDataProtectionCertificateAsync(state, AppendLog, _cts.Token);
+                            await _dlpConfigurator.GrantPrivateKeyReadAsync(state, AppendLog, _cts.Token);
+                            if (state.Dlp.PinServerCertificate && string.IsNullOrWhiteSpace(state.ResolvedCertThumbprint))
+                                AppendLog("[WARN] No SSL certificate was configured in this run; the server TLS pin is left unchanged.");
+                            else
+                                state.Dlp.ServerPin = _dlpConfigurator.ComputeServerPin(state, AppendLog) ?? string.Empty;
+                            await _dlpConfigurator.EnsureLogUploadFolderAsync(state, AppendLog, _cts.Token);
+                            _dlpConfigurator.WriteAppSettings(state, AppendLog);
+                            await _dlpConfigurator.ConfigureWindowsSignInAsync(state, AppendLog, _cts.Token);
+                            await _dlpConfigurator.RunBootstrapAsync(state, AppendLog, _cts.Token);
+                            state.SummaryNotes.Add($"DLP Mode:               {state.Dlp.Mode}");
+                            state.SummaryNotes.Add($"Agent Endpoint:         {DlpConfigurator.BuildAgentPublicUrl(state)}");
+                            if (!string.IsNullOrWhiteSpace(state.Dlp.ServerPin))
+                                state.SummaryNotes.Add($"Server TLS Pin:         {state.Dlp.ServerPin}");
+                            state.SummaryNotes.Add($"Data Protection Cert:   {state.Dlp.ResolvedDataProtectionThumbprint} (LocalMachine\\My)");
+                            if (!string.IsNullOrWhiteSpace(state.Dlp.DataProtectionBackupPath))
+                                state.SummaryNotes.Add($"Data Protection Backup: {state.Dlp.DataProtectionBackupPath}  <- move it to offline storage");
+                            // The sites started in step 5 before these settings existed.
+                            await _iisConfigurator.StartSitesAndAppPoolsAsync(state, AppendLog, _cts.Token, recycle: true);
+                        });
+                }
+
+                // Install Windows Services (86% -> 96%)
                 await RunStepAsync(
-                    stepNumber: 6,
+                    stepNumber: runDlpStep ? 7 : 6,
                     stepName: "Windows Services Installation",
-                    statusText: "Step 6/7: Installing Windows Services...",
+                    statusText: $"Step {(runDlpStep ? 7 : 6)}/{total}: Installing Windows Services...",
                     hint: "Verify service executables exist in target folders and Service Account credentials (if Windows Auth) are valid.",
                     startPercent: 90,
                     endPercent: 96,
                     state: state,
+                    totalSteps: total,
                     action: async () =>
                     {
                         foreach (var svc in state.Config.WindowsServices)
@@ -495,23 +497,28 @@ namespace SetupWizard.UI.Pages
                         }
                     });
 
-                // Step 7: Finalize
+                // Finalize
                 await RunStepAsync(
-                    stepNumber: 7,
+                    stepNumber: total,
                     stepName: "Finalization",
-                    statusText: "Step 7/7: Finalizing installation...",
+                    statusText: $"Step {total}/{total}: Finalizing installation...",
                     hint: "Review the setup log for any finalization issues.",
                     startPercent: 98,
                     endPercent: 100,
                     state: state,
+                    totalSteps: total,
                     action: () =>
                     {
                         state.InstallationSucceeded = true;
                         state.SummaryNotes.Add($"IIS WWW Root Folder:    {state.IisWwwRootPath}");
-                        state.SummaryNotes.Add($".NET Framework 4.8 App: {state.AtharAdminPortalTargetPath} (https://localhost:{state.Config.AtharAdminPortal.Port})");
-                        state.SummaryNotes.Add($"Virtual Directory:      https://localhost:{state.Config.AtharAdminPortal.Port}/ffimages -> {state.LogsFolderPath}");
-                        state.SummaryNotes.Add($"Machine Key:            Static AES/HMACSHA256 configured in AtharAdminPortal\\web.config");
-                        state.SummaryNotes.Add($".NET Core 8 App:        {state.AtharAPITargetPath} (https://localhost:{state.Config.AtharAPI.Port})");
+                        foreach (var app in state.Config.Apps)
+                        {
+                            state.SummaryNotes.Add($"{app.Key} ({app.RuntimeLabel}): {state.GetWebAppTargetPath(app)} (https://localhost:{app.Port})");
+                            foreach (var vdir in app.VirtualDirectories ?? new System.Collections.Generic.List<VirtualDirectoryConfig>())
+                                state.SummaryNotes.Add($"  Virtual Directory: https://localhost:{app.Port}/{vdir.Name} -> {IisConfigurator.ResolveVirtualDirectoryPath(state, vdir)}");
+                            if (app.UseMachineKey)
+                                state.SummaryNotes.Add($"  Machine Key: static AES/HMACSHA256 in {app.ConfigFileName}");
+                        }
                         state.SummaryNotes.Add($"Logs Folder:            {state.LogsFolderPath}");
                         state.SummaryNotes.Add($"Upgrade Files Folder:   {state.UpgradeFolderPath}");
                         state.SummaryNotes.Add($"Windows Services:       {string.Join(", ", state.Config.WindowsServices.ConvertAll(s => s.ServiceName))}");
@@ -658,11 +665,13 @@ namespace SetupWizard.UI.Pages
                     state: state,
                     action: () =>
                     {
-                        var dirsToRemove = new System.Collections.Generic.List<string>
+                        var dirsToRemove = new System.Collections.Generic.List<string>();
+                        foreach (var app in state.Config.Apps)
                         {
-                            state.ExistingInstallation?.AtharAdminPortalPath ?? state.AtharAdminPortalTargetPath,
-                            state.ExistingInstallation?.AtharAPIPath ?? state.AtharAPITargetPath
-                        };
+                            string recorded = null;
+                            state.ExistingInstallation?.AppPaths.TryGetValue(app.Key, out recorded);
+                            dirsToRemove.Add(string.IsNullOrWhiteSpace(recorded) ? state.GetWebAppTargetPath(app) : recorded);
+                        }
 
                         foreach (var svc in state.Config.WindowsServices)
                         {
@@ -713,7 +722,7 @@ namespace SetupWizard.UI.Pages
                         InstallationDetector.RemoveReceipt(state.Config.ProductName, AppendLog);
                         state.InstallationSucceeded = true;
                         state.SummaryNotes.Add($"Uninstalled {state.Config.ProductName}.");
-                        state.SummaryNotes.Add($"Removed IIS Websites: {state.AtharAdminPortalSiteName}, {state.AtharAPISiteName}");
+                        state.SummaryNotes.Add($"Removed IIS Websites: {string.Join(", ", state.Config.Apps.Select(state.GetSiteName))}");
                         state.SummaryNotes.Add($"Removed Windows Services: {string.Join(", ", state.Config.WindowsServices.ConvertAll(s => s.ServiceName))}");
                         state.SummaryNotes.Add(state.RemoveDataFoldersOnUninstall
                             ? "Logs & UpgradeFiles folders: Removed"

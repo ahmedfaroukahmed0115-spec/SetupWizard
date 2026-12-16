@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
 
 namespace SetupWizard.Models
 {
@@ -75,6 +77,56 @@ namespace SetupWizard.Models
         public DefaultDatabaseConfig DefaultDatabase { get; set; } = new DefaultDatabaseConfig();
         public string SelfSignedCertFriendlyName { get; set; } = "Athar Enterprise Suite Self-Signed SSL";
 
+        /// <summary>Publisher shown in Programs and Features.</summary>
+        public string Publisher { get; set; } = "sirar by stc";
+
+        /// <summary>
+        /// The IIS web applications to install, any number. When empty, the legacy pair
+        /// <see cref="AtharAdminPortal"/> (.NET Framework 4.8) + <see cref="AtharAPI"/> (ASP.NET Core) is used,
+        /// so existing installer.config.json files keep working unchanged.
+        /// </summary>
+        public List<WebAppConfig> WebApps { get; set; }
+
+        /// <summary>Optional DLP server settings step (data protection certificate, agent endpoint, first admin).</summary>
+        public DlpServerConfig Dlp { get; set; }
+
+        [JsonIgnore]
+        public IReadOnlyList<WebAppConfig> Apps
+        {
+            get
+            {
+                if (WebApps != null && WebApps.Count > 0)
+                {
+                    foreach (var app in WebApps)
+                    {
+                        if (string.IsNullOrWhiteSpace(app.Key)) app.Key = app.PayloadName ?? app.SiteName;
+                    }
+                    return WebApps;
+                }
+
+                AtharAdminPortal.Key = string.IsNullOrWhiteSpace(AtharAdminPortal.Key) ? "AtharAdminPortal" : AtharAdminPortal.Key;
+                AtharAdminPortal.Runtime = WebAppRuntime.Net48;
+                AtharAdminPortal.UseMachineKey = true;
+                if (AtharAdminPortal.VirtualDirectories == null || AtharAdminPortal.VirtualDirectories.Count == 0)
+                    AtharAdminPortal.VirtualDirectories = new List<VirtualDirectoryConfig> { new VirtualDirectoryConfig { Name = "ffimages", Target = VirtualDirectoryConfig.LogsFolder } };
+                AtharAPI.Key = string.IsNullOrWhiteSpace(AtharAPI.Key) ? "AtharAPI" : AtharAPI.Key;
+                AtharAPI.Runtime = WebAppRuntime.AspNetCore;
+                return new[] { AtharAdminPortal, AtharAPI };
+            }
+        }
+
+        public WebAppConfig FindApp(string key) =>
+            Apps.FirstOrDefault(a => string.Equals(a.Key, key, StringComparison.OrdinalIgnoreCase));
+
+        [JsonIgnore]
+        public bool NeedsDotNet48 => Prerequisites.RequireDotNet48 ?? Apps.Any(a => a.Runtime == WebAppRuntime.Net48);
+
+        [JsonIgnore]
+        public bool NeedsAspNetCoreHosting => Apps.Any(a => a.Runtime == WebAppRuntime.AspNetCore) || Prerequisites.RequireAspNetCoreHosting;
+
+        [JsonIgnore]
+        public bool NeedsWebSockets => Apps.Any(a => a.EnableWebSockets);
+
         public static InstallerConfig Load(string baseDirectory)
         {
             string path = Path.Combine(baseDirectory, "installer.config.json");
@@ -95,8 +147,51 @@ namespace SetupWizard.Models
         }
     }
 
+    [JsonConverter(typeof(StringEnumConverter))]
+    public enum WebAppRuntime
+    {
+        /// <summary>App pool CLR v4.0 (.NET Framework 4.8), configured through web.config.</summary>
+        Net48,
+
+        /// <summary>App pool "No Managed Code" + ASP.NET Core Module, configured through appsettings.json.</summary>
+        AspNetCore
+    }
+
+    public class VirtualDirectoryConfig
+    {
+        public const string LogsFolder = "Logs";
+        public const string UpgradeFolder = "Upgrade";
+
+        public string Name { get; set; }
+
+        /// <summary>"Logs", "Upgrade" or an absolute path.</summary>
+        public string Target { get; set; } = LogsFolder;
+    }
+
     public class WebAppConfig
     {
+        /// <summary>Stable id: registry receipt names ({Key}SiteName, {Key}Path), component versions, tokens TO_BE_REPLACED_{Key}_PORT.</summary>
+        public string Key { get; set; }
+
+        public WebAppRuntime Runtime { get; set; } = WebAppRuntime.AspNetCore;
+
+        /// <summary>IIS asks browsers/agents for a TLS client certificate (sslFlags Ssl,SslNegotiateCert) - for mTLS APIs.</summary>
+        public bool RequireClientCertificate { get; set; }
+
+        /// <summary>Needs the IIS WebSocket Protocol feature (SignalR).</summary>
+        public bool EnableWebSockets { get; set; }
+
+        /// <summary>Writes a static machineKey into web.config (web farms). .NET Framework apps only.</summary>
+        public bool UseMachineKey { get; set; }
+
+        public List<VirtualDirectoryConfig> VirtualDirectories { get; set; } = new List<VirtualDirectoryConfig>();
+
+        [JsonIgnore]
+        public string ConfigFileName => Runtime == WebAppRuntime.Net48 ? "web.config" : "appsettings.json";
+
+        [JsonIgnore]
+        public string RuntimeLabel => Runtime == WebAppRuntime.Net48 ? ".NET Framework 4.8" : "ASP.NET Core";
+
         public string DisplayName { get; set; }
         public string Version { get; set; } = "1.0.0";
         public string SiteName { get; set; }
@@ -137,6 +232,51 @@ namespace SetupWizard.Models
         public string DotNet48Installer { get; set; } = "ndp48-x86-x64-allos-enu.exe";
         public string UrlRewriteInstaller { get; set; } = "rewrite_amd64_en-US.msi";
         public string DotNet8HostingBundleInstaller { get; set; } = "dotnet-hosting-8.0-win.exe";
+
+        /// <summary>ASP.NET Core Hosting Bundle installer file. Falls back to <see cref="DotNet8HostingBundleInstaller"/> (older configs).</summary>
+        public string AspNetCoreHostingBundleInstaller { get; set; }
+
+        /// <summary>null = only when an app targets .NET Framework 4.8.</summary>
+        public bool? RequireDotNet48 { get; set; }
+
+        /// <summary>Install the Hosting Bundle even if no web app is ASP.NET Core (e.g. .NET Windows services only).</summary>
+        public bool RequireAspNetCoreHosting { get; set; }
+
+        public bool RequireUrlRewrite { get; set; } = true;
+
+        [JsonIgnore]
+        public string HostingBundleInstaller =>
+            string.IsNullOrWhiteSpace(AspNetCoreHostingBundleInstaller) ? DotNet8HostingBundleInstaller : AspNetCoreHostingBundleInstaller;
+    }
+
+    public class DlpServerConfig
+    {
+        /// <summary>Web app keys (see <see cref="WebAppConfig.Key"/>).</summary>
+        public string AdminWebAppKey { get; set; } = "DlpAdmin";
+        public string AgentWebAppKey { get; set; } = "DlpAgent";
+
+        /// <summary>Windows services that share the data protection key ring (the event Worker).</summary>
+        public List<string> ServiceNames { get; set; } = new List<string> { "DlpWorker" };
+
+        /// <summary>Executable in the Admin API folder that applies migrations and creates the first tenant/admin, then exits.</summary>
+        public string BootstrapExecutable { get; set; } = "Dlp.Api.Admin.exe";
+
+        public string DataProtectionCertSubject { get; set; } = "CN=DLP Data Protection";
+        public int DataProtectionCertYears { get; set; } = 20;
+
+        /// <summary>Folder for agent log uploads, shared by the Admin, Agent and Worker. Empty = {install root}\LogUploads. Use a UNC share with several nodes.</summary>
+        public string LogUploadPath { get; set; } = string.Empty;
+
+        public int LogUploadMaxMegabytes { get; set; } = 50;
+
+        /// <summary>Load balancer / ARR addresses (IP or CIDR) that forward the client certificate. Empty = devices connect to IIS directly.</summary>
+        public List<string> TrustedProxies { get; set; } = new List<string>();
+
+        /// <summary>"DataProtection" (default) or "Cng": tenant keys in an HSM vendor's key storage provider.</summary>
+        public string TenantKeyStore { get; set; } = "DataProtection";
+
+        /// <summary>CNG key storage provider name when <see cref="TenantKeyStore"/> is "Cng".</summary>
+        public string CngProvider { get; set; } = string.Empty;
     }
 
     public class DefaultDatabaseConfig

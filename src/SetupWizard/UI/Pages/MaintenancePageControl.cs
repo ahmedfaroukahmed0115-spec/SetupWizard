@@ -163,25 +163,18 @@ namespace SetupWizard.UI.Pages
                 package: $">= {minCoreVer}",
                 isUpgrade: !coreOk));
 
-            // 2. .NET 4.8 Portal
-            string portalInstalled = GetInstalledVersion(installedMap, "AtharAdminPortal", state.ExistingInstallation?.InstalledVersion);
-            string portalPkg = state.Config.AtharAdminPortal.Version ?? state.Config.ProductVersion;
-            _rows.Add(BuildRow(
-                key: "AtharAdminPortal",
-                displayName: $"{state.Config.AtharAdminPortal.PayloadName} (.NET 4.8)",
-                installed: portalInstalled,
-                package: portalPkg,
-                isUpgrade: VersionComparer.IsUpgradeAvailable(portalInstalled, portalPkg)));
-
-            // 3. .NET Core API
-            string apiInstalled = GetInstalledVersion(installedMap, "AtharAPI", state.ExistingInstallation?.InstalledVersion);
-            string apiPkg = state.Config.AtharAPI.Version ?? state.Config.ProductVersion;
-            _rows.Add(BuildRow(
-                key: "AtharAPI",
-                displayName: $"{state.Config.AtharAPI.PayloadName} (.NET Core)",
-                installed: apiInstalled,
-                package: apiPkg,
-                isUpgrade: VersionComparer.IsUpgradeAvailable(apiInstalled, apiPkg)));
+            // 2. Web applications
+            foreach (var app in state.Config.Apps)
+            {
+                string appInstalled = GetInstalledVersion(installedMap, app.Key, state.ExistingInstallation?.InstalledVersion);
+                string appPkg = app.Version ?? state.Config.ProductVersion;
+                _rows.Add(BuildRow(
+                    key: "APP:" + app.Key,
+                    displayName: $"{app.PayloadName} ({app.RuntimeLabel})",
+                    installed: appInstalled,
+                    package: appPkg,
+                    isUpgrade: VersionComparer.IsUpgradeAvailable(appInstalled, appPkg)));
+            }
 
             // 4. Windows Services
             foreach (var svc in state.Config.WindowsServices)
@@ -275,8 +268,11 @@ namespace SetupWizard.UI.Pages
             state.RemoveDataFoldersOnUninstall = _chkRemoveDataFolders.Checked;
 
             state.UpdateDotNetCore = _rows.Any(r => r.Key == "DotNetCoreHosting" && r.Selected);
-            state.UpdatePortal = _rows.Any(r => r.Key == "AtharAdminPortal" && r.Selected);
-            state.UpdateApi = _rows.Any(r => r.Key == "AtharAPI" && r.Selected);
+            state.SelectedWebAppsToUpdate.Clear();
+            foreach (var r in _rows.Where(r => r.Key.StartsWith("APP:", StringComparison.Ordinal) && r.Selected))
+            {
+                state.SelectedWebAppsToUpdate.Add(r.Key.Substring(4));
+            }
             state.UpdateDatabase = _rows.Any(r => r.Key == "Database" && r.Selected);
 
             state.SelectedServicesToUpdate.Clear();

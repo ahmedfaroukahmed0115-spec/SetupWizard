@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
@@ -13,10 +14,10 @@ namespace SetupWizard.UI.Pages
     public class IisBindingPageControl : XtraUserControl
     {
         private readonly IisConfigurator _iisConfigurator = new IisConfigurator();
-        private TextEdit _txtAtharAdminPortalSiteName;
-        private TextEdit _txtAtharAPISiteName;
-        private LabelControl _lblAtharAdminPortalBinding;
-        private LabelControl _lblAtharAPIBinding;
+        private TableLayoutPanel _sitesTable;
+        private readonly Dictionary<string, TextEdit> _siteNameEdits = new Dictionary<string, TextEdit>(StringComparer.OrdinalIgnoreCase);
+        private LayoutControlGroup _certGroup;
+        private LayoutControlGroup _machineKeyGroup;
         private RadioGroup _rgCertMode;
         private ComboBoxEdit _cmbCertificates;
         private SimpleButton _btnRefreshCerts;
@@ -46,20 +47,17 @@ namespace SetupWizard.UI.Pages
             var layout = new LayoutControl { Dock = DockStyle.Fill };
             layout.BeginUpdate();
 
-            _txtAtharAdminPortalSiteName = new TextEdit();
-            _txtAtharAdminPortalSiteName.EditValueChanged += (s, e) => NotifyReadiness();
-            _txtAtharAPISiteName = new TextEdit();
-            _txtAtharAPISiteName.EditValueChanged += (s, e) => NotifyReadiness();
-
-            _lblAtharAdminPortalBinding = new LabelControl
+            // Rows (site name + binding) are built per web app in LoadState.
+            _sitesTable = new TableLayoutPanel
             {
-                Appearance = { Font = new Font("Consolas", 9.5f, FontStyle.Bold), ForeColor = Color.FromArgb(79, 0, 140) }
+                ColumnCount = 3,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(300, 30)
             };
-
-            _lblAtharAPIBinding = new LabelControl
-            {
-                Appearance = { Font = new Font("Consolas", 9.5f, FontStyle.Bold), ForeColor = Color.FromArgb(79, 0, 140) }
-            };
+            _sitesTable.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            _sitesTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 240));
+            _sitesTable.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
             _rgCertMode = new RadioGroup();
             _rgCertMode.Properties.Items.Add(new RadioGroupItem(true, "Auto-generate a Self-Signed SSL Certificate (5-year validity, trusted locally)"));
@@ -130,12 +128,10 @@ namespace SetupWizard.UI.Pages
             root.GroupBordersVisible = false;
 
             var siteGroup = root.AddGroup("IIS Website & HTTPS Port Bindings");
-            siteGroup.AddItem(".NET Framework 4.8 Site Name:", _txtAtharAdminPortalSiteName);
-            siteGroup.AddItem(".NET Framework 4.8 Binding:", _lblAtharAdminPortalBinding);
-            siteGroup.AddItem(".NET Core 8 Site Name:", _txtAtharAPISiteName);
-            siteGroup.AddItem(".NET Core 8 Binding:", _lblAtharAPIBinding);
+            siteGroup.AddItem("", _sitesTable).TextVisible = false;
 
-            var certGroup = root.AddGroup("SSL Certificate for HTTPS (Ports 443 & 440)");
+            var certGroup = root.AddGroup("SSL Certificate for HTTPS");
+            _certGroup = certGroup;
             certGroup.AddItem("", _rgCertMode).TextVisible = false;
             certGroup.AddItem("Machine Certificate:", _cmbCertificates);
             certGroup.AddItem("", _btnRefreshCerts).TextVisible = false;
@@ -147,7 +143,8 @@ namespace SetupWizard.UI.Pages
             endpointGroup.AddItem("Other Server IP:", _txtOtherServerIp);
             endpointGroup.AddItem("", _lblEndpointStatus).TextVisible = false;
 
-            var mkGroup = root.AddGroup("Web Farm / Load Balancer Machine Key (.NET 4.8 Portal)");
+            var mkGroup = root.AddGroup("Web Farm / Load Balancer Machine Key (.NET Framework apps)");
+            _machineKeyGroup = mkGroup;
             mkGroup.AddItem("", _lblMachineKeyStatus).TextVisible = false;
             var btnImpItem = mkGroup.AddItem("", _btnImportMachineKey);
             btnImpItem.TextVisible = false;
@@ -165,11 +162,11 @@ namespace SetupWizard.UI.Pages
         public void LoadState(InstallState state)
         {
             _state = state;
-            _txtAtharAdminPortalSiteName.Text = state.AtharAdminPortalSiteName;
-            _txtAtharAPISiteName.Text = state.AtharAPISiteName;
-
-            _lblAtharAdminPortalBinding.Text = $"HTTPS  *: {state.Config.AtharAdminPortal.Port}   (App Pool: {state.Config.AtharAdminPortal.AppPoolName} — .NET CLR v4.0)";
-            _lblAtharAPIBinding.Text = $"HTTPS  *: {state.Config.AtharAPI.Port}   (App Pool: {state.Config.AtharAPI.AppPoolName} — No Managed Code)";
+            BuildSiteRows(state);
+            _certGroup.Text = $"SSL Certificate for HTTPS (Ports {string.Join(" & ", state.Config.Apps.Select(a => a.Port).Distinct())})";
+            _machineKeyGroup.Visibility = state.Config.Apps.Any(a => a.UseMachineKey)
+                ? DevExpress.XtraLayout.Utils.LayoutVisibility.Always
+                : DevExpress.XtraLayout.Utils.LayoutVisibility.Never;
 
             _rgCertMode.EditValue = state.UseAutoSelfSignedCert;
             _txtApiFqdn.Text = state.ApiFqdn ?? string.Empty;
@@ -182,6 +179,50 @@ namespace SetupWizard.UI.Pages
             UpdateCertControls();
             UpdateMachineKeyStatus();
             UpdateEndpointValidation();
+        }
+
+        private void BuildSiteRows(InstallState state)
+        {
+            _sitesTable.SuspendLayout();
+            _sitesTable.Controls.Clear();
+            _sitesTable.RowStyles.Clear();
+            _siteNameEdits.Clear();
+            _sitesTable.RowCount = state.Config.Apps.Count;
+
+            int row = 0;
+            foreach (var app in state.Config.Apps)
+            {
+                var caption = new LabelControl { Text = $"{app.DisplayName ?? app.Key} site name:", Padding = new Padding(0, 4, 8, 0) };
+                var edit = new TextEdit { Text = state.GetSiteName(app), Dock = DockStyle.Fill };
+                edit.EditValueChanged += (s, e) => NotifyReadiness();
+                string extras = (app.RequireClientCertificate ? ", client cert" : string.Empty) + (app.EnableWebSockets ? ", WebSockets" : string.Empty);
+                var binding = new LabelControl
+                {
+                    Text = $"HTTPS *:{app.Port}  (Pool: {app.AppPoolName}, {(app.Runtime == WebAppRuntime.Net48 ? ".NET CLR v4.0" : "No Managed Code")}{extras})",
+                    Padding = new Padding(8, 4, 0, 0),
+                    Appearance = { Font = new Font("Consolas", 9f, FontStyle.Bold), ForeColor = Color.FromArgb(79, 0, 140) }
+                };
+
+                _sitesTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                _sitesTable.Controls.Add(caption, 0, row);
+                _sitesTable.Controls.Add(edit, 1, row);
+                _sitesTable.Controls.Add(binding, 2, row);
+                _siteNameEdits[app.Key] = edit;
+                row++;
+            }
+            _sitesTable.ResumeLayout();
+        }
+
+        private Dictionary<string, string> ReadSiteNames() =>
+            _siteNameEdits.ToDictionary(kvp => kvp.Key, kvp => (kvp.Value.Text ?? string.Empty).Trim(), StringComparer.OrdinalIgnoreCase);
+
+        internal static string ValidateSiteNames(IDictionary<string, string> siteNames)
+        {
+            if (siteNames.Values.Any(string.IsNullOrWhiteSpace))
+                return "Please enter an IIS site name for every web application.";
+            if (siteNames.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() != siteNames.Count)
+                return "Each IIS website must have a distinct site name.";
+            return null;
         }
 
         private void ImportMachineKey()
@@ -202,7 +243,7 @@ namespace SetupWizard.UI.Pages
                         _state.Logger?.Info($"Imported shared machine key from {dlg.FileName} ({imported.Decryption} / {imported.Validation}).");
                         UpdateMachineKeyStatus();
                         XtraMessageBox.Show(
-                            "Shared machine key imported successfully! This exact key will be written to AtharAdminPortal\\web.config.",
+                            "Shared machine key imported successfully! This exact key will be written to web.config of the .NET Framework app(s).",
                             "Machine Key Imported",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Information);
@@ -226,7 +267,7 @@ namespace SetupWizard.UI.Pages
             {
                 Title = "Export Shared Machine Key for Load-Balanced Servers",
                 Filter = "Machine Key JSON (*.json)|*.json|Machine Key XML (*.xml)|*.xml",
-                FileName = "AtharAdminPortal_MachineKey.json"
+                FileName = "MachineKey.json"
             })
             {
                 if (dlg.ShowDialog() == DialogResult.OK)
@@ -331,11 +372,7 @@ namespace SetupWizard.UI.Pages
 
         private bool ComputeReadiness()
         {
-            string site1 = (_txtAtharAdminPortalSiteName.Text ?? string.Empty).Trim();
-            string site2 = (_txtAtharAPISiteName.Text ?? string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(site1) || string.IsNullOrWhiteSpace(site2))
-                return false;
-            if (string.Equals(site1, site2, StringComparison.OrdinalIgnoreCase))
+            if (ValidateSiteNames(ReadSiteNames()) != null)
                 return false;
 
             if (!ConnectivityChecker.IsValidFqdn(_txtApiFqdn.Text))
@@ -365,23 +402,15 @@ namespace SetupWizard.UI.Pages
                 return false;
             }
 
-            string s48 = (_txtAtharAdminPortalSiteName.Text ?? string.Empty).Trim();
-            string s8 = (_txtAtharAPISiteName.Text ?? string.Empty).Trim();
+            var siteNames = ReadSiteNames();
             string apiFqdn = (_txtApiFqdn.Text ?? string.Empty).Trim();
             string beFqdn = (_txtBeFqdn.Text ?? string.Empty).Trim();
             bool twoServer = _chkTwoServer.Checked;
             string otherIp = (_txtOtherServerIp.Text ?? string.Empty).Trim();
 
-            if (string.IsNullOrWhiteSpace(s48) || string.IsNullOrWhiteSpace(s8))
-            {
-                errorMessage = "Please enter valid IIS site names for both applications.";
+            errorMessage = ValidateSiteNames(siteNames);
+            if (errorMessage != null)
                 return false;
-            }
-            if (string.Equals(s48, s8, StringComparison.OrdinalIgnoreCase))
-            {
-                errorMessage = "The two IIS websites must have distinct site names.";
-                return false;
-            }
             if (!ConnectivityChecker.IsValidFqdn(apiFqdn))
             {
                 errorMessage = "Please enter a valid API FQDN (e.g. athar.company.local).";
@@ -411,8 +440,8 @@ namespace SetupWizard.UI.Pages
                 _state.SelectedCertStoreName = selectedCert.StoreName;
             }
 
-            _state.AtharAdminPortalSiteName = s48;
-            _state.AtharAPISiteName = s8;
+            foreach (var kvp in siteNames)
+                _state.SiteNames[kvp.Key] = kvp.Value;
             _state.ApiFqdn = apiFqdn;
             _state.BeFqdn = beFqdn;
             _state.IsTwoServerDeployment = twoServer;

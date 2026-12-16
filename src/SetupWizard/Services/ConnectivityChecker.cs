@@ -83,25 +83,24 @@ namespace SetupWizard.Services
                 });
             }
 
-            // 5. IIS Ports Availability (443 and 440)
-            results.Add(CheckPortStatus(state.Config.AtharAdminPortal.Port, state.Config.AtharAdminPortal.DisplayName));
-            results.Add(CheckPortStatus(state.Config.AtharAPI.Port, state.Config.AtharAPI.DisplayName));
+            // 5. IIS Ports Availability
+            foreach (var app in state.Config.Apps)
+                results.Add(CheckPortStatus(app.Port, app.DisplayName ?? app.Key));
 
             // 6. Offline Payloads Folder Check
             string payloadsDir = Path.Combine(state.BaseDirectory, state.Config.PayloadsFolderName);
-            bool AtharAdminPortalPayloadExists = HasPayload(payloadsDir, state.Config.AtharAdminPortal.PayloadName);
-            bool AtharAPIPayloadExists = HasPayload(payloadsDir, state.Config.AtharAPI.PayloadName);
+            var missingApps = state.Config.Apps.Where(a => !HasPayload(payloadsDir, a.PayloadName)).ToList();
 
             results.Add(new CheckItem
             {
                 Key = "Payloads",
                 Category = "Offline Bundle",
-                Name = "Application Payloads (.NET 4.8 & .NET 8)",
-                Status = (AtharAdminPortalPayloadExists && AtharAPIPayloadExists) ? CheckStatus.Passed : CheckStatus.Failed,
-                Details = (AtharAdminPortalPayloadExists && AtharAPIPayloadExists)
-                    ? $"Found both payloads in {payloadsDir}"
-                    : $"Missing payload(s) in {payloadsDir}. Found .NET 4.8: {AtharAdminPortalPayloadExists}, .NET 8: {AtharAPIPayloadExists}.",
-                IsBlocking = !(AtharAdminPortalPayloadExists && AtharAPIPayloadExists)
+                Name = $"Application Payloads ({string.Join(", ", state.Config.Apps.Select(a => a.DisplayName ?? a.Key))})",
+                Status = missingApps.Count == 0 ? CheckStatus.Passed : CheckStatus.Failed,
+                Details = missingApps.Count == 0
+                    ? $"Found all {state.Config.Apps.Count} web application payload(s) in {payloadsDir}"
+                    : $"Missing payload(s) in {payloadsDir}: {string.Join(", ", missingApps.Select(a => a.PayloadName))}.",
+                IsBlocking = missingApps.Count > 0
             });
 
             // 7. Windows Services & Database Scripts Payloads Check
@@ -123,18 +122,22 @@ namespace SetupWizard.Services
 
             // 8. Offline Prerequisites Folder Check
             string prereqDir = Path.Combine(state.BaseDirectory, state.Config.Prerequisites.FolderName);
-            bool rewriteFound = File.Exists(Path.Combine(prereqDir, state.Config.Prerequisites.UrlRewriteInstaller));
-            bool hostingFound = File.Exists(Path.Combine(prereqDir, state.Config.Prerequisites.DotNet8HostingBundleInstaller));
+            var prereqs = state.Config.Prerequisites;
+            var expected = new List<KeyValuePair<string, string>>();
+            if (prereqs.RequireUrlRewrite) expected.Add(new KeyValuePair<string, string>("URL Rewrite", prereqs.UrlRewriteInstaller));
+            if (state.Config.NeedsAspNetCoreHosting) expected.Add(new KeyValuePair<string, string>("ASP.NET Core Hosting Bundle", prereqs.HostingBundleInstaller));
+            var found = expected.Select(e => new { e.Key, Found = File.Exists(Path.Combine(prereqDir, e.Value ?? string.Empty)) }).ToList();
+            bool allFound = found.All(f => f.Found);
 
             results.Add(new CheckItem
             {
                 Key = "PrereqBundle",
                 Category = "Offline Bundle",
                 Name = "Offline Prerequisite Installers",
-                Status = (rewriteFound && hostingFound) ? CheckStatus.Passed : CheckStatus.Warning,
-                Details = (rewriteFound && hostingFound)
-                    ? $"Found URL Rewrite & .NET 8 Hosting Bundle in {prereqDir}"
-                    : $"In {prereqDir}: URL Rewrite={(rewriteFound ? "Found" : "Missing")}, .NET 8 Hosting={(hostingFound ? "Found" : "Missing")}. Only required if not already installed on this machine.",
+                Status = allFound ? CheckStatus.Passed : CheckStatus.Warning,
+                Details = allFound
+                    ? $"Found {string.Join(" & ", found.Select(f => f.Key))} in {prereqDir}"
+                    : $"In {prereqDir}: {string.Join(", ", found.Select(f => $"{f.Key}={(f.Found ? "Found" : "Missing")}"))}. Only required if not already installed on this machine.",
                 IsBlocking = false
             });
 

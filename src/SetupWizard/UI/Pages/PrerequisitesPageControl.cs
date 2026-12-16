@@ -42,7 +42,7 @@ namespace SetupWizard.UI.Pages
 
             var lblIntro = new LabelControl
             {
-                Text = "The installer checks for IIS (with ASP.NET 4.8), .NET Framework 4.8, IIS URL Rewrite 2.1, and .NET 8.0 Hosting Bundle. Any missing component will be installed automatically from the offline Prerequisites folder.",
+                Text = "The installer checks for IIS (and the WebSocket Protocol when needed), .NET Framework 4.8 and IIS URL Rewrite 2.1 when the configured apps need them, and the ASP.NET Core Hosting Bundle. Any missing component will be installed automatically from the offline Prerequisites folder.",
                 AutoSizeMode = LabelAutoSizeMode.Vertical,
                 Dock = DockStyle.Fill,
                 Appearance = { Font = new Font("Segoe UI", 9.5f) }

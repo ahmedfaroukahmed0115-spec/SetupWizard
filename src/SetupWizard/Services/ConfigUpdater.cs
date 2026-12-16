@@ -33,7 +33,11 @@ namespace SetupWizard.Services
                 ? "Integrated Security=True;"
                 : $"User ID={state.DbUsername};Password={state.DbPassword};";
 
-            return new Dictionary<string, string>(StringComparer.Ordinal)
+            var apps = state.Config.Apps;
+            var apiApp = state.Config.FindApp("AtharAPI") ?? apps.FirstOrDefault(a => a.Runtime == WebAppRuntime.AspNetCore);
+            var beApp = state.Config.FindApp("AtharAdminPortal") ?? apps.FirstOrDefault(a => a.Runtime == WebAppRuntime.Net48) ?? apiApp;
+
+            var map = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["TO_BE_REPLACED_SERVER"] = state.DbServer ?? string.Empty,
                 ["TO_BE_REPLACED_PORT"] = state.DbPort.ToString(),
@@ -43,18 +47,21 @@ namespace SetupWizard.Services
                 ["TO_BE_REPLACED_AUTH"] = authSegment,
                 ["TO_BE_REPLACED_LOGS_PATH"] = state.LogsFolderPath ?? string.Empty,
                 ["TO_BE_REPLACED_UPGRADE_PATH"] = state.UpgradeFolderPath ?? string.Empty,
-                ["TO_BE_REPLACED_AtharAdminPortal_PORT"] = state.Config.AtharAdminPortal.Port.ToString(),
-                ["TO_BE_REPLACED_AtharAPI_PORT"] = state.Config.AtharAPI.Port.ToString(),
                 ["TO_BE_REPLACED_API_FQDN"] = state.ApiFqdn ?? string.Empty,
                 ["TO_BE_REPLACED_BE_FQDN"] = state.BeFqdn ?? string.Empty,
                 ["TO_BE_REPLACED_OTHER_SERVER_IP"] = state.IsTwoServerDeployment ? (state.OtherServerIp ?? string.Empty) : string.Empty,
-                ["TO_BE_REPLACED_API_URL"] = !string.IsNullOrWhiteSpace(state.ApiFqdn)
-                    ? $"https://{state.ApiFqdn}:{state.Config.AtharAPI.Port}"
+                ["TO_BE_REPLACED_API_URL"] = !string.IsNullOrWhiteSpace(state.ApiFqdn) && apiApp != null
+                    ? $"https://{state.ApiFqdn}:{apiApp.Port}"
                     : string.Empty,
-                ["TO_BE_REPLACED_BE_URL"] = !string.IsNullOrWhiteSpace(state.BeFqdn)
-                    ? $"https://{state.BeFqdn}:{state.Config.AtharAdminPortal.Port}"
+                ["TO_BE_REPLACED_BE_URL"] = !string.IsNullOrWhiteSpace(state.BeFqdn) && beApp != null
+                    ? $"https://{state.BeFqdn}:{beApp.Port}"
                     : string.Empty
             };
+
+            foreach (var app in apps)
+                map[$"TO_BE_REPLACED_{app.Key}_PORT"] = app.Port.ToString();
+
+            return map;
         }
 
         public static string ReplaceTokensInText(
@@ -68,7 +75,8 @@ namespace SetupWizard.Services
                 return text;
 
             string result = text;
-            foreach (var kvp in tokens)
+            // Longest tokens first, so a token that is a prefix of another never replaces part of it.
+            foreach (var kvp in tokens.OrderByDescending(t => t.Key?.Length ?? 0))
             {
                 if (string.IsNullOrEmpty(kvp.Key))
                     continue;

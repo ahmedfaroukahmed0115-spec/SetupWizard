@@ -19,7 +19,9 @@ namespace SetupWizard.Services
             string fileName,
             string arguments,
             Action<string> onOutput = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            System.Collections.Generic.IDictionary<string, string> environment = null,
+            string workingDirectory = null)
         {
             var stdout = new StringBuilder();
             var stderr = new StringBuilder();
@@ -33,6 +35,14 @@ namespace SetupWizard.Services
                 RedirectStandardError = true,
                 CreateNoWindow = true
             };
+            if (!string.IsNullOrWhiteSpace(workingDirectory))
+                psi.WorkingDirectory = workingDirectory;
+            if (environment != null)
+            {
+                // Process-local: secrets passed here never touch disk or the parent environment.
+                foreach (var kvp in environment)
+                    psi.EnvironmentVariables[kvp.Key] = kvp.Value;
+            }
 
             using (var process = new Process { StartInfo = psi, EnableRaisingEvents = true })
             {
@@ -94,7 +104,8 @@ namespace SetupWizard.Services
         public static Task<ProcessResult> RunPowerShellAsync(
             string script,
             Action<string> onOutput = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            System.Collections.Generic.IDictionary<string, string> environment = null)
         {
             string fullScript = "$ProgressPreference = 'SilentlyContinue'\r\n" + script;
             string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(fullScript));
@@ -102,7 +113,8 @@ namespace SetupWizard.Services
                 "powershell.exe",
                 $"-NoProfile -NonInteractive -OutputFormat Text -ExecutionPolicy Bypass -EncodedCommand {encoded}",
                 onOutput,
-                cancellationToken);
+                cancellationToken,
+                environment);
         }
     }
 }
