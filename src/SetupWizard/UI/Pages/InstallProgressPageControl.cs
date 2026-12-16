@@ -444,6 +444,7 @@ namespace SetupWizard.UI.Pages
                             else
                                 state.Dlp.ServerPin = _dlpConfigurator.ComputeServerPin(state, AppendLog) ?? string.Empty;
                             _dlpConfigurator.WriteAppSettings(state, AppendLog);
+                            await _dlpConfigurator.ConfigureWindowsSignInAsync(state, AppendLog, _cts.Token);
                             await _dlpConfigurator.RunBootstrapAsync(state, AppendLog, _cts.Token);
                             state.SummaryNotes.Add($"DLP Mode:               {state.Dlp.Mode}");
                             state.SummaryNotes.Add($"Agent Endpoint:         {DlpConfigurator.BuildAgentPublicUrl(state)}");

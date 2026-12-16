@@ -53,7 +53,8 @@ Shown only when the `Dlp` section exists (`UI/Pages/DlpSettingsPageControl.cs`, 
 3. SHA-256 SPKI pin of the SSL certificate (when "pin" is ticked), computed by a small DER reader (net48 has no `ExportSubjectPublicKeyInfo`).
 4. Writes `DataProtection:Certificate`, `AgentEndpoint:PublicUrl` / `TlsPins`, `Bootstrap:Mode` into the Admin/Agent `appsettings.json` and the data protection section into the Worker's.
 5. Runs `Dlp.Api.Admin.exe --bootstrap-only` with `Bootstrap__*` environment variables: EF migrations, roles, and the first on-prem tenant + admin (or SaaS platform operator). The password exists only in that process's environment. On update with an empty password it only migrates.
-6. Recycles the app pools so the sites pick up the new settings.
+6. Optional on-prem Windows sign-in: installs IIS Windows Authentication, enables it next to Anonymous on the Admin site, and writes `WindowsAuth` (members of the given AD group become SuperAdmin).
+7. Recycles the app pools so the sites pick up the new settings.
 
 Payload layout for the sample: `Payloads\Dlp.Api.Admin`, `Payloads\Dlp.Api.Agent`, `Payloads\Dlp.Worker` (folders or zips of `dotnet publish -c Release -r win-x64`), and `Prerequisites\dotnet-hosting-10.0-win.exe`.
 
@@ -73,5 +74,5 @@ Supported in `web.config`, `appsettings.json`, `*.exe.config`, and `Payloads\Dat
 dotnet test SetupApplication.sln -c Release
 ```
 - Requires **DevExpress 26.1.6** NuGet packages and **.NET Framework 4.8 Targeting Pack**.
-- 48 unit tests in `tests/SetupWizard.Tests` (`SetupWizardTests.cs`, `DlpConfiguratorTests.cs`).
+- 50 unit tests in `tests/SetupWizard.Tests` (`SetupWizardTests.cs`, `DlpConfiguratorTests.cs`).
 - On Linux (no Windows): `dotnet build` works; run the tests with mono + `xunit.runner.console` (`mono xunit.console.exe SetupWizard.Tests.dll -noshadow`). Four tests assert Windows paths (`D:\inetpub`) and only pass on Windows.

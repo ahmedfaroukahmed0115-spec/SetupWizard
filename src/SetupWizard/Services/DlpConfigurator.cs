@@ -202,6 +202,9 @@ foreach ($g in @({string.Join(", ", identities.Select(i => $"'{Escape(i)}'"))}))
                     SetPath(root, agentUrl, "AgentEndpoint", "PublicUrl");
                     if (isAdmin)
                     {
+                        SetPath(root, state.Dlp.EnableWindowsSignIn, "WindowsAuth", "Enabled");
+                        if (state.Dlp.EnableWindowsSignIn)
+                            SetPath(root, new JObject { ["SuperAdmin"] = new JArray(state.Dlp.WindowsAdminGroup.Trim()) }, "WindowsAuth", "RoleGroups");
                         SetPath(root, state.Dlp.Mode, "Bootstrap", "Mode");
                         // Accounts are created by the one-shot bootstrap run; nothing about them stays in the file.
                         SetPath(root, JValue.CreateNull(), "Bootstrap", "Tenant");
@@ -231,6 +234,36 @@ foreach ($g in @({string.Join(", ", identities.Select(i => $"'{Escape(i)}'"))}))
             if (!string.IsNullOrWhiteSpace(state.ApiFqdn)) return state.ApiFqdn.Trim();
             try { return System.Net.Dns.GetHostEntry(string.Empty).HostName; }
             catch { return Environment.MachineName; }
+        }
+
+        /// <summary>IIS Windows Authentication next to Anonymous on the Admin site (the app decides where it is used).</summary>
+        public async Task ConfigureWindowsSignInAsync(InstallState state, Action<string> log, CancellationToken cancellationToken)
+        {
+            var adminApp = state.Config.FindApp(state.Config.Dlp.AdminWebAppKey);
+            if (adminApp == null) return;
+            string site = Escape(state.GetSiteName(adminApp));
+            bool enable = state.Dlp.EnableWindowsSignIn;
+
+            string psScript = enable ? $@"
+$ErrorActionPreference = 'Stop'
+$feature = Get-WindowsOptionalFeature -Online -FeatureName IIS-WindowsAuthentication
+if ($feature.State -ne 'Enabled') {{
+    Enable-WindowsOptionalFeature -Online -FeatureName IIS-WindowsAuthentication -All -NoRestart | Out-Null
+    Write-Output 'Installed IIS Windows Authentication.'
+}}
+Import-Module WebAdministration
+Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location '{site}' -Filter 'system.webServer/security/authentication/windowsAuthentication' -Name 'enabled' -Value $true
+Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location '{site}' -Filter 'system.webServer/security/authentication/anonymousAuthentication' -Name 'enabled' -Value $true
+Write-Output ""Windows Authentication enabled on '{site}'.""
+" : $@"
+Import-Module WebAdministration -ErrorAction SilentlyContinue
+if (Get-Command Set-WebConfigurationProperty -ErrorAction SilentlyContinue) {{
+    Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location '{site}' -Filter 'system.webServer/security/authentication/windowsAuthentication' -Name 'enabled' -Value $false -ErrorAction SilentlyContinue
+}}
+";
+            var res = await ProcessRunner.RunPowerShellAsync(psScript, log, cancellationToken).ConfigureAwait(false);
+            if (enable && res.ExitCode != 0)
+                throw new InvalidOperationException($"Could not enable Windows Authentication on the Admin site (ExitCode={res.ExitCode}). {res.StandardError}");
         }
 
         /// <summary>Runs "Dlp.Api.Admin.exe --bootstrap-only": migrations, roles, then the first tenant/admin or platform operator.</summary>

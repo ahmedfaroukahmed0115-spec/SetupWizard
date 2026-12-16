@@ -184,6 +184,7 @@ namespace SetupWizard.UI.Pages
                 {
                     rows.Add(new SummaryRow { Section = section, Setting = "Accounts", Value = "Unchanged (migrations only)" });
                 }
+                rows.Add(new SummaryRow { Section = section, Setting = "Windows Sign-in", Value = dlp.EnableWindowsSignIn ? $"Enabled; {dlp.WindowsAdminGroup} = SuperAdmin" : "Off" });
                 rows.Add(new SummaryRow { Section = section, Setting = "Agent Endpoint", Value = DlpConfigurator.BuildAgentPublicUrl(state) + (dlp.PinServerCertificate ? " (SSL key pinned)" : string.Empty) });
                 rows.Add(new SummaryRow
                 {

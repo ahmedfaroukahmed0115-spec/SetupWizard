@@ -22,6 +22,9 @@ namespace SetupWizard.UI.Pages
         private TextEdit _txtAdminPasswordConfirm;
         private TextEdit _txtAgentHost;
         private CheckEdit _chkPin;
+        private CheckEdit _chkWindows;
+        private TextEdit _txtWindowsGroup;
+        private LayoutControlGroup _windowsGroup;
         private TextEdit _txtDpThumbprint;
         private TextEdit _txtBackupPassword;
         private TextEdit _txtBackupPasswordConfirm;
@@ -60,6 +63,10 @@ namespace SetupWizard.UI.Pages
             _txtAgentHost = NewText("default: API FQDN, else this computer's FQDN");
             _chkPin = new CheckEdit { Text = "Pin the SSL certificate's public key in enrollment tokens (needed when devices don't trust its CA)" };
             _chkPin.CheckedChanged += (s, e) => NotifyReadiness();
+            _chkWindows = new CheckEdit { Text = "Let domain users sign in to the control panel with Windows (Kerberos/NTLM)" };
+            _chkWindows.CheckedChanged += (s, e) => { _txtWindowsGroup.Enabled = _chkWindows.Checked; NotifyReadiness(); };
+            _txtWindowsGroup = NewText("e.g. CORP\\DLP-Admins (members become SuperAdmin)");
+            _txtWindowsGroup.Enabled = false;
             _txtDpThumbprint = NewText("empty = reuse or create 'CN=DLP Data Protection' in LocalMachine\\My");
             _txtBackupPassword = NewText(null, password: true);
             _txtBackupPasswordConfirm = NewText(null, password: true);
@@ -87,6 +94,10 @@ namespace SetupWizard.UI.Pages
             var agentGroup = root.AddGroup("Agent Endpoint (written into device enrollment tokens)");
             agentGroup.AddItem("Agent Host Name:", _txtAgentHost);
             agentGroup.AddItem("", _chkPin).TextVisible = false;
+
+            _windowsGroup = root.AddGroup("Windows Sign-in (on-premises)");
+            _windowsGroup.AddItem("", _chkWindows).TextVisible = false;
+            _windowsGroup.AddItem("Admin AD Group:", _txtWindowsGroup);
 
             var dpGroup = root.AddGroup("Data Protection Certificate (encrypts tenant signing keys in the database)");
             dpGroup.AddItem("Existing Thumbprint:", _txtDpThumbprint);
@@ -119,6 +130,9 @@ namespace SetupWizard.UI.Pages
             _txtAdminEmail.Text = dlp.AdminEmail;
             _txtAgentHost.Text = string.IsNullOrWhiteSpace(dlp.AgentHostName) ? state.ApiFqdn : dlp.AgentHostName;
             _chkPin.Checked = dlp.PinServerCertificate;
+            _chkWindows.Checked = dlp.EnableWindowsSignIn;
+            _txtWindowsGroup.Text = dlp.WindowsAdminGroup;
+            _txtWindowsGroup.Enabled = dlp.EnableWindowsSignIn;
             _txtDpThumbprint.Text = dlp.DataProtectionThumbprint;
 
             _adminGroup.Text = state.Mode == InstallMode.Update
@@ -133,6 +147,8 @@ namespace SetupWizard.UI.Pages
             bool onPrem = !string.Equals(_rgMode.EditValue as string, "Saas", StringComparison.OrdinalIgnoreCase);
             _itemTenantName.Visibility = onPrem ? LayoutVisibility.Always : LayoutVisibility.Never;
             _itemTenantCode.Visibility = onPrem ? LayoutVisibility.Always : LayoutVisibility.Never;
+            _windowsGroup.Visibility = onPrem ? LayoutVisibility.Always : LayoutVisibility.Never;
+            if (!onPrem) _chkWindows.Checked = false;
         }
 
         private DlpSettings ReadSettings()
@@ -147,6 +163,8 @@ namespace SetupWizard.UI.Pages
                 AdminPassword = _txtAdminPassword.Text ?? string.Empty,
                 AgentHostName = (_txtAgentHost.Text ?? string.Empty).Trim(),
                 PinServerCertificate = _chkPin.Checked,
+                EnableWindowsSignIn = _chkWindows.Checked,
+                WindowsAdminGroup = (_txtWindowsGroup.Text ?? string.Empty).Trim(),
                 DataProtectionThumbprint = (_txtDpThumbprint.Text ?? string.Empty).Replace(" ", string.Empty).Trim(),
                 DataProtectionBackupPassword = _txtBackupPassword.Text ?? string.Empty
             };
@@ -195,6 +213,8 @@ namespace SetupWizard.UI.Pages
             dlp.AdminPassword = settings.AdminPassword;
             dlp.AgentHostName = settings.AgentHostName;
             dlp.PinServerCertificate = settings.PinServerCertificate;
+            dlp.EnableWindowsSignIn = settings.EnableWindowsSignIn;
+            dlp.WindowsAdminGroup = settings.WindowsAdminGroup;
             dlp.DataProtectionThumbprint = settings.DataProtectionThumbprint;
             dlp.DataProtectionBackupPassword = settings.DataProtectionBackupPassword;
             return true;

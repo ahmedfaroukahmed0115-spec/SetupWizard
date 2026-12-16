@@ -164,6 +164,12 @@ namespace SetupWizard.Models
         /// <summary>Write the SSL certificate's key pin into enrollment tokens (needed when devices don't trust its CA).</summary>
         public bool PinServerCertificate { get; set; } = true;
 
+        /// <summary>On-prem: Windows sign-in to the control panel (IIS Windows Authentication on the Admin site).</summary>
+        public bool EnableWindowsSignIn { get; set; }
+
+        /// <summary>AD group whose members become SuperAdmin (DOMAIN\Group or SID).</summary>
+        public string WindowsAdminGroup { get; set; } = string.Empty;
+
         /// <summary>Existing data protection certificate (LocalMachine\My). Empty = create one.</summary>
         public string DataProtectionThumbprint { get; set; } = string.Empty;
 
@@ -190,6 +196,11 @@ namespace SetupWizard.Models
                 if ((AdminPassword ?? string.Empty).Length < 12)
                     return "The administrator password must be at least 12 characters.";
             }
+
+            if (EnableWindowsSignIn && IsSaas)
+                return "Windows sign-in is only available on-premises.";
+            if (EnableWindowsSignIn && string.IsNullOrWhiteSpace(WindowsAdminGroup))
+                return "Enter the AD group whose members administer the control panel (e.g. CORP\\DLP-Admins).";
 
             if (!string.IsNullOrWhiteSpace(AgentHostName) && Uri.CheckHostName(AgentHostName.Trim()) == UriHostNameType.Unknown)
                 return "The agent host name is not a valid DNS name or IP address.";

@@ -78,6 +78,8 @@ namespace SetupWizard.Tests
             state.Dlp.ResolvedDataProtectionThumbprint = "ABCDEF";
             state.Dlp.ServerPin = RsaPin;
             state.Dlp.AgentHostName = "dlp.corp.local";
+            state.Dlp.EnableWindowsSignIn = true;
+            state.Dlp.WindowsAdminGroup = @"CORP\DLP-Admins";
 
             string admin = WriteJson(state.GetWebAppTargetPath(state.Config.FindApp("DlpAdmin")), @"{ ""Bootstrap"": { ""Mode"": ""OnPrem"", ""Tenant"": { ""Name"": ""x"" } }, ""Keep"": 1 }");
             string agent = WriteJson(state.GetWebAppTargetPath(state.Config.FindApp("DlpAgent")), "{}");
@@ -92,6 +94,8 @@ namespace SetupWizard.Tests
             Assert.Equal("Saas", (string)a["Bootstrap"]["Mode"]);
             Assert.Equal(JTokenType.Null, a["Bootstrap"]["Tenant"].Type);
             Assert.Equal(1, (int)a["Keep"]);
+            Assert.True((bool)a["WindowsAuth"]["Enabled"]);
+            Assert.Equal(@"CORP\DLP-Admins", (string)a["WindowsAuth"]["RoleGroups"]["SuperAdmin"][0]);
 
             var g = JObject.Parse(File.ReadAllText(agent));
             Assert.Equal(RsaPin, (string)g["AgentEndpoint"]["TlsPins"][0]);
@@ -132,9 +136,11 @@ namespace SetupWizard.Tests
         [InlineData("OnPrem", "Contoso", "admin", "a@b.c", "short", "Backup-Password-1", false, "12 characters")]
         [InlineData("OnPrem", "Contoso", "admin", "a@b.c", "Long-Enough-Pass1", "", false, "backup password")]
         [InlineData("OnPrem", "", "", "", "", "", true, null)]
-        public void DlpSettings_Validate(string mode, string tenant, string user, string email, string password, string backup, bool isUpdate, string expectedError)
+        [InlineData("OnPrem", "", "", "", "", "", true, "AD group", true)]
+        [InlineData("Saas", "", "", "", "", "", true, "on-premises", true)]
+        public void DlpSettings_Validate(string mode, string tenant, string user, string email, string password, string backup, bool isUpdate, string expectedError, bool windows = false)
         {
-            var settings = new DlpSettings { Mode = mode, TenantName = tenant, AdminUserName = user, AdminEmail = email, AdminPassword = password, DataProtectionBackupPassword = backup };
+            var settings = new DlpSettings { Mode = mode, TenantName = tenant, AdminUserName = user, AdminEmail = email, AdminPassword = password, DataProtectionBackupPassword = backup, EnableWindowsSignIn = windows };
 
             string error = settings.Validate(isUpdate);
 
